@@ -498,29 +498,16 @@ The four base policies produce different SSH lists. These are the real lines fro
 
 </div>
 
-<div class="matrix" data-pick data-title="SSH ciphers and MACs by policy, Rocky 10.3 server file" markdown>
+The cipher and MAC lines change less. These are summaries of the same generated files; the full lists sit one `grep` away.
 
-| Cipher or MAC | LEGACY | DEFAULT | FUTURE | FIPS |
-|---|---|---|---|---|
-| `aes256-gcm@openssh.com` | Preferred, first | Preferred, first | Preferred, first | Preferred, first |
-| `chacha20-poly1305@openssh.com` | Allowed, second | Allowed, second | Allowed, second | Off |
-| `aes256-cbc` | Allowed | Off | Off | Off |
-| `hmac-sha2-256-etm@openssh.com` | Preferred, first MAC | Preferred, first MAC | Preferred, first MAC | Preferred, first MAC |
-| `hmac-sha1-etm@openssh.com` | Allowed | Allowed, off with NO-HMAC-SHA1 | Off | Off |
+| Policy | Ciphers | MACs | RequiredRSASize |
+|---|---|---|---|
+| LEGACY | DEFAULT's list plus `aes256-cbc` and `aes128-cbc` | as DEFAULT | 2048 |
+| DEFAULT | `aes256-gcm@openssh.com` first, then `chacha20-poly1305@openssh.com`, AES-CTR and AES-128-GCM | SHA-2 HMACs first, ETM before non-ETM; `hmac-sha1` still allowed | 2048 |
+| FUTURE | AES-256-GCM, ChaCha20-Poly1305, AES-256-CTR only | no SHA-1 | 3072 |
+| FIPS | AES-GCM and AES-CTR only, no ChaCha20 | SHA-2 HMACs only, no UMAC | 2048 |
 
-<div class="matrix__src" markdown>
-
-- **aes256-gcm@openssh.com**: the `Ciphers` line of `opensshserver.config`. Re-check: `grep ^Ciphers /etc/crypto-policies/back-ends/opensshserver.config`
-- **chacha20-poly1305@openssh.com**: the same line. The FIPS column was captured with the FIPS policy set, not in FIPS mode.
-- **aes256-cbc**: only in the LEGACY line, with `aes128-cbc`.
-- **hmac-sha2-256-etm@openssh.com**: the `MACs` line. Re-check: `grep ^MACs /etc/crypto-policies/back-ends/opensshserver.config`
-- **hmac-sha1-etm@openssh.com**: the same line; plain `hmac-sha1` follows the same pattern. `DEFAULT:NO-HMAC-SHA1` removes both.
-
-</div>
-
-</div>
-
-AES-128 ciphers are off on FUTURE only, and the `umac-128` MACs are off on FIPS only. Two more lines change by policy. `RequiredRSASize` is 2048 on LEGACY, DEFAULT and FIPS, and 3072 on FUTURE. `GSSAPIKexAlgorithms` (Kerberos key exchange, see below) is present on DEFAULT and LEGACY and replaced by `GSSAPIKeyExchange no` on FUTURE and FIPS.
+`DEFAULT:NO-HMAC-SHA1`, new in 10.3, removes `hmac-sha1-etm@openssh.com` and `hmac-sha1` and nothing else. `GSSAPIKexAlgorithms` (Kerberos key exchange, see below) is present on DEFAULT and LEGACY and replaced by `GSSAPIKeyExchange no` on FUTURE and FIPS.
 
 <!-- ev: captures/be/{LEGACY,DEFAULT,FUTURE,FIPS,DEFAULT_NO-HMAC-SHA1,DEFAULT_TEST-PQ}/opensshserver.config, generated with update-crypto-policies --set | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
 !!! freshness "As of 2026-12-06 on Rocky 10.3"
@@ -653,11 +640,6 @@ Size is part of the story. A host key signs every connection, and post-quantum s
 
 *An ML-DSA-65 signature is about 50 times bigger than an Ed25519 one. All six sizes were measured with Rocky 10.3's OpenSSL, which already has ML-DSA; OpenSSH simply has no way to use it yet.*
 
-!!! analogy "Think of it like a door with two locks and an old name badge"
-    The key exchange is the door to the room where you talk. Rocky 10.1 fitted it with two locks at once, a classical one and a post-quantum one, and you need both keys to get in. The host key is the name badge the server wears at the door. Nobody can forge it today. If someone builds a badge-forging machine in ten years, old conversations stay safe, because the door's locks were already double; only new visitors would be fooled.
-
-    **Where it breaks:** a real badge forger is a person you might spot. A forged host key looks exactly like the real one, so the day post-quantum signatures arrive, every host key will need replacing, and every `known_hosts` file with them.
-
 <div class="quiz" data-answer="2" markdown>
 
 A manager reads "post-quantum SSH is on by default since Rocky 10.1". Which statement is correct?
@@ -741,12 +723,7 @@ web01.lab.example,192.168.122.12 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI…
 @cert-authority *.lab.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI…
 ```
 
-| Field | Example | Meaning |
-|---|---|---|
-| Marker (optional) | `@cert-authority` | "Trust host certificates signed by this key" (or `@revoked`) |
-| Hosts | `web01.lab.example,192.168.122.12` | Names and addresses this key is valid for; patterns allowed |
-| Key type | `ssh-ed25519` | Which algorithm the key belongs to |
-| Key | `AAAAC3NzaC1lZDI1NTE5…` | The public key in Base64 |
+Read each line as: an optional marker (`@cert-authority` means "trust host certificates signed by this key", `@revoked` means "never accept this key"), then the host names and addresses, comma-separated and patterns allowed, then the key type and the key in Base64.
 
 If `HashKnownHosts` is on, the hosts field is replaced by a hash that starts with `|1|`, so a stolen `known_hosts` does not list your servers. `ssh-keygen -F web01` still finds the line.
 
@@ -803,14 +780,12 @@ Right. LEGACY on Rocky 10 re-enables CBC ciphers and SHA-1 key exchange for SSH,
 ```bash
 ssh-keygen -lf ~/.ssh/id_rsa.pub  # (1)!
 ssh -G server.example.lan | grep '^requiredrsasize '  # (2)!
-sudo sshd -T | grep '^requiredrsasize '  # (3)!
 ```
 
 1. The first field is the key size in bits. Look for `1024`.
-2. The client's limit: `requiredrsasize 2048` on DEFAULT. The client itself refuses to offer a key below it.
-3. The server's limit, the same 2048.
+2. The client's limit: `requiredrsasize 2048` on DEFAULT. `sudo sshd -T` on the server shows the same.
 
-**Reasoning.** Both ends enforce `RequiredRSASize`. A 1024-bit key fails before any signature is checked, so the server log may show no failed key attempt at all.
+**Reasoning.** Both ends enforce `RequiredRSASize`. A Rocky 10 client will not even offer the key, so the server may log no key attempt at all.
 
 **Fix.** Make a new key: `ssh-keygen -t ed25519`, then install it with `ssh-copy-id` while password login still works.
 
@@ -865,9 +840,7 @@ On each server, one line trusts the CA: `TrustedUserCAKeys /etc/ssh/user_ca.pub`
 For hosts, sign the host key with `-h` (`sudo ssh-keygen -s host_ca -I web01 -h -n web01.lab.example -V +52w /etc/ssh/ssh_host_ed25519_key.pub`), point sshd at the result with `HostCertificate`, and give clients one `@cert-authority *.lab.example` line. No more first-use prompts, and no more "host identification has changed" after a rebuild, as long as the new key is signed.
 
 ??? question "Revoking: KRLs and short lifetimes"
-    A certificate is valid until it expires, even if the person leaves. Two tools handle that. The first is short lifetimes: certificates valid for hours or a day, issued by an automated signer after a login, so revocation is rarely needed. The second is a **key revocation list**: `ssh-keygen -k -f /etc/ssh/revoked_keys alice-cert.pub` builds one, and `RevokedKeys /etc/ssh/revoked_keys` in sshd refuses anything in it. `ssh-keygen -Q -f /etc/ssh/revoked_keys KEYFILE` tests whether a key is revoked.
-
-    Copy the KRL to every server, the same way you copied the CA key. If the file named by `RevokedKeys` is missing or unreadable, sshd refuses all public key logins, so deploy it carefully.
+    A certificate is valid until it expires, even if the person leaves. Short lifetimes (hours or a day, issued by an automated signer) make revocation rarely needed. Otherwise use a **key revocation list (KRL)**: `ssh-keygen -k -f /etc/ssh/revoked_keys alice-cert.pub` builds one, `RevokedKeys /etc/ssh/revoked_keys` in sshd refuses anything in it, and `ssh-keygen -Q -f /etc/ssh/revoked_keys KEYFILE` tests a key. Deploy it carefully: if that file is missing or unreadable, sshd refuses all public key logins.
 
 <div class="quiz" data-answer="3" markdown>
 
@@ -963,15 +936,7 @@ Rocky also adds **GSSAPI key exchange**: in a Kerberos realm, the key exchange i
 
 **Symptom.** A compliance scanner flags `chacha20-poly1305@openssh.com` on your Rocky 10.3 servers. You added `Ciphers aes256-gcm@openssh.com,aes256-ctr` in `/etc/ssh/sshd_config.d/60-ciphers.conf` and restarted sshd. The next scan reports the same thing.
 
-**Evidence.**
-
-```bash
-sudo sshd -T | grep '^ciphers '  # (1)!
-sudo ls /etc/ssh/sshd_config.d/  # (2)!
-```
-
-1. Still the policy's list, with `chacha20-poly1305@openssh.com` second.
-2. Your `60-ciphers.conf` sorts after `40-redhat-crypto-policies.conf`.
+**Evidence.** `sudo sshd -T | grep '^ciphers '` still prints the policy's list, with `chacha20-poly1305@openssh.com` second. `sudo ls /etc/ssh/sshd_config.d/` shows your `60-ciphers.conf` sorting after `40-redhat-crypto-policies.conf`.
 
 **Reasoning.** sshd keeps the first `Ciphers` value. The `40-` file set it from the policy before your file was read.
 
@@ -1035,32 +1000,28 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         1. Look for `OpenSSH_9.9p1` and the OpenSSL version after it.
         2. Look for `sntrup761x25519-sha512` beside the `mlkem` names. Write down which `mlkem` names your binary lists.
 
-    2. Allowed, from the rulebook (captured on 10.3):
+    2. Allowed: the rulebook, then the effective lists on both sides.
 
         ```bash
-        grep -E '^(KexAlgorithms|Ciphers|MACs|RequiredRSASize)' /etc/crypto-policies/back-ends/opensshserver.config
+        grep -E '^(KexAlgorithms|Ciphers|MACs|RequiredRSASize)' /etc/crypto-policies/back-ends/opensshserver.config  # (1)!
+        ssh -G localhost | grep -E '^(kexalgorithms|ciphers|macs|hostkeyalgorithms) '  # (2)!
+        sudo sshd -T | grep -E '^(kexalgorithms|ciphers|macs|requiredrsasize) '  # (3)!
         ```
 
-    3. Allowed, effective on both sides:
+        1. The policy's server file. This line is the one we captured on 10.3.
+        2. The client's view. `hostkeyalgorithms` here is OpenSSH's built-in order, not the policy's.
+        3. The server's view. It should match the first command exactly.
 
-        ```bash
-        ssh -G localhost | grep -E '^(kexalgorithms|ciphers|macs|hostkeyalgorithms) '  # (1)!
-        sudo sshd -T | grep -E '^(kexalgorithms|ciphers|macs|requiredrsasize) '  # (2)!
-        ```
-
-        1. The client's view. `hostkeyalgorithms` here is OpenSSH's built-in order, not the policy's.
-        2. The server's view. It should match step 2 exactly.
-
-    4. Used:
+    3. Used:
 
         ```bash
         ssh -v localhost true 2>&1 | grep -E 'kex: algorithm|host key algorithm|cipher:|Authenticated'
         ```
 
-    **Check your work:** `sntrup761x25519-sha512` appears in step 1 and nowhere in steps 2 to 4. Step 4 names `mlkem768x25519-sha256` and `aes256-gcm@openssh.com` with `MAC: <implicit>`.
+    **Check your work:** `sntrup761x25519-sha512` appears in step 1 and nowhere in steps 2 and 3. Step 3 names `mlkem768x25519-sha256` and `aes256-gcm@openssh.com` with `MAC: <implicit>`.
 
     ??? success "What just happened?"
-        You walked down the funnel. The binary supports more than the policy allows, and the connection used the client's first choice that the server also allowed. Only step 4 is evidence of what happened on the wire.
+        You walked down the funnel. The binary supports more than the policy allows, and the connection used the client's first choice that the server also allowed. Only step 3 is evidence of what happened on the wire.
 
     **Clean up:** nothing changed. Keep the output for your dossier.
 
@@ -1197,9 +1158,6 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 
     **Check your work:** the login succeeds with no `authorized_keys` file. `sudo sshd -T | grep '^trustedusercakeys '` names `/etc/ssh/user_ca.pub`.
 
-    ??? success "What just happened?"
-        sshd checked the CA's signature on your certificate, the validity window and the principal, instead of looking your key up in a file. Tomorrow the certificate expires and the login stops working, with nothing to remove.
-
     **Clean up:** `[ -f ~/.ssh/authorized_keys.lab65 ] && mv ~/.ssh/authorized_keys.lab65 ~/.ssh/authorized_keys`; `sudo rm /etc/ssh/sshd_config.d/20-user-ca.conf /etc/ssh/user_ca.pub`; `sudo systemctl reload sshd`; `rm -r ~/lab65 ~/.ssh/id_ed25519-cert.pub`.
 
 !!! lab "Lab 5: Use an agent safely"
@@ -1243,9 +1201,6 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 
     **Check your work:** `ssh-add -l` shows your key; the ProxyJump command prints `none`. For contrast, `ssh -A jump 'echo $SSH_AUTH_SOCK'` prints a socket path on `jump`: that is the door you just avoided.
 
-    ??? success "What just happened?"
-        The agent signed both logins from your laptop. With `-J`, the jump host only relayed TCP. With `-A`, it would have held a live socket to your agent.
-
     **Clean up:** `ssh-add -D` removes all keys from the agent. `systemctl --user disable --now ssh-agent.socket` if you enabled it.
 
 ## Common pitfalls
@@ -1285,7 +1240,6 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 | `ssh -o KexAlgorithms=mlkem768x25519-sha256 HOST true` | Test whether a server supports the hybrid |
 | `ssh-keygen -lf FILE.pub` | Show a key's size, fingerprint and type |
 | `ssh-keygen -F HOST` and `ssh-keygen -R HOST` | Find and remove a `known_hosts` entry |
-| `ssh-keyscan -t ecdsa,ed25519 HOST` | Fetch a server's host keys (then compare out of band) |
 | `ssh-keygen -s CA -I ID -n NAME -V +1d KEY.pub` | Sign a user key; add `-h` for a host key |
 | `ssh-add -t 1h KEY` | Load a key into the agent for one hour |
 | `ssh -J JUMP TARGET` | Reach TARGET through JUMP without forwarding the agent |
