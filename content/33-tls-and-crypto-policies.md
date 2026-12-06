@@ -9,6 +9,7 @@ description: How TLS and X.509 certificates really work on Rocky Linux, from the
   <li>⏱ ~3 hours</li>
   <li>4 labs</li>
   <li>Builds on: 05 · Software: RPM and DNF, 11 · Networking, 16 · SELinux, 17 · Security Hardening</li>
+  <li>Verified: Rocky 10.3 policy files and TLS handshakes, 2026-12-06</li>
 </ul>
 
 A partner's monitoring system says your API "fails TLS". `curl` from your laptop works fine. A Java client in the same data centre fails. After the last update, an old appliance can't connect at all. TLS failures are frustrating because the error messages are vague and the cause can live in five places: the certificate, the chain, the name, the clock, or the crypto policy. This module teaches you how each piece works on Rocky Linux and how to prove which one is broken.
@@ -19,8 +20,11 @@ A partner's monitoring system says your API "fails TLS". `curl` from your laptop
     - Manage the **system trust store** (`/etc/pki/ca-trust`, `update-ca-trust`, `trust list`) and trust a private CA
     - Build your own **certificate authority** with `openssl` and issue a correct server certificate
     - Control every TLS library at once with **crypto-policies**: levels, subpolicies, custom modules, and opting an app out
-    - Understand **post-quantum** key exchange (ML-KEM hybrids) on Rocky 10.1 and later, and how 10.0 (OpenSSL 3.2) differs from 10.1+ (OpenSSL 3.5)
+    - Prove which **post-quantum** lock a connection got, say what Rocky 10.0, 10.1, 10.2 and 10.3 each do, and use `NO-PQ`, `FUTURE`, `TEST-PQ` and `FIPS` without locking yourself out
     - Configure TLS in **httpd** and **nginx**, automate certificates with **certbot**, and debug with `openssl s_client` and `curl -v`
+
+!!! note "What was captured for this page"
+    The policy files, module lists, `update-crypto-policies` output, curl lines and TLS handshake sizes on this page were captured in the official Rocky 10.3 container image on 2026-12-06. That image has no `openssl` command, so `openssl` output here is realistic OpenSSL 3.5 output, not a capture. Blocks titled "Example (illustrative)" say so explicitly.
 
 ## The big picture
 
@@ -117,6 +121,8 @@ Notice the pattern. Words like **issuer**, **self-signed** and **chain** mean ch
 | **crypto policy** | Rocky's system-wide setting (`DEFAULT`, `LEGACY`, `FUTURE`, `FIPS`) for allowed algorithms |
 | **PEM** | The text format for certificates and keys (`-----BEGIN CERTIFICATE-----`) |
 | **ML-KEM** / **ML-DSA** | Post-quantum key exchange / post-quantum signatures |
+| **key share** | A public value the client sends in its first message so the server can answer at once |
+| **hybrid** | A key share that combines a classical part and a post-quantum part, for example `X25519MLKEM768` |
 
 ### Where each piece lives on Rocky
 
@@ -164,7 +170,7 @@ Before any data flows, client and server run a **handshake**. TLS 1.3, the defau
 sequenceDiagram
     participant C as Client (curl)
     participant S as Server (httpd)
-    C->>S: ClientHello: TLS versions, cipher suites,<br/>key share (e.g. X25519MLKEM768), SNI "web.lab.example"
+    C->>S: ClientHello: TLS versions, cipher suites,<br/>key shares (X25519MLKEM768 + X25519), SNI "web.lab.example"
     S->>C: ServerHello: chosen suite + server key share
     Note over C,S: Both now compute the same shared secret.<br/>Everything after this is encrypted.
     S->>C: Certificate (leaf + intermediates)
@@ -407,10 +413,10 @@ flowchart TB
 
 | Policy | Intended for | Main effects |
 |---|---|---|
-| `DEFAULT` | Almost everyone | TLS 1.2 and 1.3, RSA/DH at least 2048 bits, no SHA-1 signatures, no TLS RSA key exchange; on Rocky 10.1 and later, hybrid post-quantum key exchange preferred |
-| `LEGACY` | Talking to old systems | Still TLS 1.2+ (TLS 1.0 and 1.1 are gone in every policy), but allows SHA-1 signatures, TLS RSA key exchange, CBC ciphers in SSH, and the 1536-bit FFDHE group. A stopgap, not a home |
-| `FUTURE` | Conservative, long-lived systems | RSA/DH at least 3072 bits, fewer ciphers. Many public sites still use 2048-bit RSA and will fail. From Rocky 10.2, also TLS 1.3 only with hybrid ML-KEM as the only key exchange |
-| `FIPS` | FIPS 140 compliance | Only FIPS-approved algorithms. On Rocky 10, a system must be **installed** in FIPS mode; setting the policy alone doesn't make it FIPS |
+| `DEFAULT` | Almost everyone | TLS 1.2 and 1.3, RSA/DH at least 2048 bits, no SHA-1 signatures, no TLS RSA key exchange. Since Rocky 10.1, hybrid post-quantum key exchange first and ML-DSA signatures allowed |
+| `LEGACY` | Talking to old systems | Still TLS 1.2 at least (TLS 1.0 and 1.1 are gone in every policy). Allows TLS RSA key exchange, CBC ciphers and SHA-1 key exchange in SSH, and SHA-1 hashing. SHA-1 stays out of the TLS and SSH handshake signature lists (only DNSSEC keeps SHA-1 signatures), although the OpenSSL and GnuTLS back-ends accept SHA-1 in certificates again. RSA and DH at least 2048 bits. Hybrids first, as in DEFAULT. A stopgap, not a home |
+| `FUTURE` | Conservative, long-lived systems | RSA/DH at least 3072 bits, fewer ciphers. Many public sites still use 2048-bit RSA and will fail. Since Rocky 10.2, also TLS 1.3 only, with the three ML-KEM hybrids as the only key exchange |
+| `FIPS` | FIPS 140 compliance | Only FIPS-approved algorithms, with the NIST-curve hybrid `SecP256r1MLKEM768` first. On Rocky 10, a system must be **installed** in FIPS mode; setting the policy alone doesn't make it FIPS |
 
 ```console
 $ update-crypto-policies --show
@@ -422,13 +428,15 @@ It is recommended to restart the system for the change of policies
 to fully take place.
 $ ls -l /etc/crypto-policies/back-ends/ | head -4
 total 0
-lrwxrwxrwx. 1 root root 40 Oct 15 10:01 bind.config -> /usr/share/crypto-policies/FUTURE/bind.txt
-lrwxrwxrwx. 1 root root 42 Oct 15 10:01 gnutls.config -> /usr/share/crypto-policies/FUTURE/gnutls.txt
-lrwxrwxrwx. 1 root root 40 Oct 15 10:01 java.config -> /usr/share/crypto-policies/FUTURE/java.txt
+lrwxrwxrwx 1 root root 42 Dec  6 22:00 bind.config -> /usr/share/crypto-policies/FUTURE/bind.txt
+lrwxrwxrwx 1 root root 44 Dec  6 22:00 gnutls.config -> /usr/share/crypto-policies/FUTURE/gnutls.txt
+lrwxrwxrwx 1 root root 42 Dec  6 22:00 java.config -> /usr/share/crypto-policies/FUTURE/java.txt
 ```
 
+Captured in a Rocky 10.3 container on 2026-12-06. On a real VM each mode string ends in a dot (`lrwxrwxrwx.`), the sign of an SELinux label. The directory holds 13 back-end files on 10.3, from `bind.config` to `sequoia.config`.
+
 !!! warning "FUTURE on Rocky 10.2+ can break dnf"
-    From Rocky 10.2, `FUTURE` allows **only TLS 1.3 with hybrid ML-KEM** key exchange (in 10.1 the hybrids are merely preferred). Any server that doesn't offer X25519MLKEM768 or a sibling hybrid (many package mirrors, APIs, and appliances today) can no longer complete a handshake, so `dnf` may fail against some mirrors. Even on 10.0 and 10.1, FUTURE rejects every server whose certificate chain uses 2048-bit RSA. Test your real dependencies before switching a production host to FUTURE.
+    Since Rocky 10.2, `FUTURE` allows **only TLS 1.3 with hybrid ML-KEM** key exchange (in 10.1 the hybrids are merely preferred). Any server that doesn't offer `X25519MLKEM768` or a sibling hybrid (many package mirrors, APIs and appliances today) can no longer complete a handshake, so `dnf` may fail against some mirrors. The error is a bare `handshake failure` that never mentions post-quantum. Even on 10.0 and 10.1, FUTURE rejects every server whose certificate chain uses 2048-bit RSA. Test your real dependencies before switching a production host to FUTURE. [Post-quantum TLS on Rocky 10](#post-quantum-tls-on-rocky-10) below has the captured error.
 
 That note matters: libraries read the policy **when a program starts**. A running httpd keeps the old policy until it restarts. Either restart the affected services or reboot.
 
@@ -437,12 +445,12 @@ That note matters: libraries read the policy **when a program starts**. A runnin
 
 ### Subpolicies and custom modules
 
-A **subpolicy** (policy module) adjusts a base policy. You append it with a colon, and you can stack several: `DEFAULT:AD-SUPPORT`, `DEFAULT:NO-PQ`, `FIPS:OSPP`. The modules Rocky ships live in `/usr/share/crypto-policies/policies/modules/`. On Rocky 10.1:
+A **subpolicy** (policy module) adjusts a base policy. You append it with a colon, and you can stack several: `DEFAULT:AD-SUPPORT`, `DEFAULT:NO-PQ`, `FIPS:OSPP`. The modules Rocky ships live in `/usr/share/crypto-policies/policies/modules/`. On Rocky 10.3 (captured 2026-12-06):
 
 ```console
 $ ls /usr/share/crypto-policies/policies/modules/
-AD-SUPPORT-LEGACY.pmod  ECDHE-ONLY.pmod      NO-PQ.pmod  TEST-PQ.pmod
-AD-SUPPORT.pmod         NO-ENFORCE-EMS.pmod  OSPP.pmod
+AD-SUPPORT-LEGACY.pmod  ECDHE-ONLY.pmod      NO-HMAC-SHA1.pmod  OSPP.pmod
+AD-SUPPORT.pmod         NO-ENFORCE-EMS.pmod  NO-PQ.pmod         TEST-PQ.pmod
 ```
 
 | Module | What it does |
@@ -450,11 +458,12 @@ AD-SUPPORT.pmod         NO-ENFORCE-EMS.pmod  OSPP.pmod
 | `AD-SUPPORT` / `AD-SUPPORT-LEGACY` | Re-enable `aes256-cts-hmac-sha1-96`, the strongest Kerberos encryption type Active Directory supports (the `-LEGACY` one also allows AES-128 and RC4 for unmigrated AD accounts) |
 | `ECDHE-ONLY` | Allow only elliptic-curve key exchange (no finite-field DH) |
 | `NO-ENFORCE-EMS` | Don't require Extended Master Secret in TLS 1.2 (relevant in FIPS mode) |
-| `NO-PQ` | Turn post-quantum algorithms off (10.1+) |
+| `NO-HMAC-SHA1` | Remove HMAC-SHA1, for example `hmac-sha1` and `hmac-sha1-etm@openssh.com` from SSH's MAC list (10.3 and later) |
+| `NO-PQ` | Turn post-quantum algorithms off: ML-KEM groups, ML-DSA signatures and hybrid key exchange (10.1 and later) |
 | `OSPP` | Restrict further to the Common Criteria OSPP profile |
 | `TEST-PQ` | Experimental extra post-quantum algorithms, not for production (on 10.0 it comes from the separate `crypto-policies-pq-preview` package) |
 
-The list changes between minor releases, so always check the directory. Rocky 10.0 has no `NO-PQ`, and `TEST-PQ` is only there if you install `crypto-policies-pq-preview`. Rocky 9 has `SHA1` (re-enable SHA-1 signatures as a temporary crutch) and `NO-SHA1`. Rocky 10 has no `SHA1` module at all, so a script that sets `DEFAULT:SHA1` on Rocky 9 fails with an error on 10.
+The list changes between minor releases, so always check the directory. Rocky 10.0 has no `NO-PQ`, and `TEST-PQ` is only there if you install `crypto-policies-pq-preview`. `NO-HMAC-SHA1` first appears in 10.3. Rocky 9 has `SHA1` (re-enable SHA-1 signatures as a temporary crutch) and `NO-SHA1`. Rocky 10 has neither, so a script that sets `DEFAULT:SHA1` or `DEFAULT:NO-SHA1` on Rocky 9 fails with an error on 10. DEFAULT on Rocky 10 already refuses SHA-1 signatures, so there is nothing for `NO-SHA1` to do; if a scanner flags SHA-1 on a 10.3 machine, it usually means HMAC-SHA1, which is what `NO-HMAC-SHA1` removes.
 
 You can write your own. A custom module is a file in `/etc/crypto-policies/policies/modules/` whose name is **upper case** and ends in `.pmod`. Its directives can be **scoped** to a protocol or library with `@`:
 
@@ -508,53 +517,283 @@ Policies are read at program start-up. Restart the service (or reboot) after cha
 
 ## Post-quantum TLS on Rocky 10
 
-A large enough quantum computer could break today's public-key algorithms (RSA, ECDH, ECDSA). Nobody has one yet, but an attacker can **record encrypted traffic now and decrypt it later** ("harvest now, decrypt later"). That makes key exchange the urgent part to fix.
+[[promise:agreement]] [[state:hybrid]]
 
-NIST standardised two new algorithms in 2024:
+A large enough quantum computer could break today's public-key algorithms (RSA, ECDH, ECDSA). Nobody has one yet. But an attacker can **record encrypted traffic now and decrypt it later**, once one exists. That threat is called **harvest now, decrypt later**, and it makes key exchange the urgent part to fix. [Module 67](67-the-quantum-threat-and-pqc.md#harvest-now-decrypt-later-and-future-forgery) explains the threat and the maths. This section is the operator's view: what your Rocky machine does today, how to prove it, and which switch to touch when something breaks.
 
-- **ML-KEM** (FIPS 203, formerly Kyber): a **key encapsulation mechanism** that replaces ECDH for agreeing on keys.
-- **ML-DSA** (FIPS 204, formerly Dilithium): a signature scheme that can replace RSA/ECDSA in certificates.
+> **On Rocky 10.1 and later, every TLS client offers two locks at once, a hybrid post-quantum one and a classical one. The server picks. Nothing complains either way, so your job is to prove which lock each connection got.**
 
-TLS deploys ML-KEM as a **hybrid**: the key share combines classic X25519 *and* ML-KEM-768 (the group is called **X25519MLKEM768**), so the connection is safe as long as *either* algorithm holds. For FIPS mode, the NIST-curve hybrids `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` are used instead.
+NIST published the two standards that matter here in August 2024:
 
-| | Rocky 10.0 | Rocky 10.1 and later |
+- **ML-KEM** (FIPS 203): a **key encapsulation mechanism** (KEM). It replaces ECDH for agreeing on a key.
+- **ML-DSA** (FIPS 204): a signature scheme. It can replace RSA and ECDSA in certificates.
+
+TLS uses ML-KEM as a **hybrid**. One key share carries an X25519 value *and* an ML-KEM-768 key, and the session key depends on both. The connection stays safe as long as either half holds. The group is called **X25519MLKEM768**. Its siblings on NIST curves, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, are the ones the FIPS policy prefers. All three are defined in the IETF draft `draft-ietf-tls-ecdhe-mlkem`.
+
+| Question | Command | Look for |
 |---|---|---|
-| OpenSSL | 3.2 (no native ML-KEM) | 3.5 (native ML-KEM and ML-DSA) |
-| ML-KEM hybrid key exchange | Technology preview: install `crypto-policies-pq-preview` and set the `TEST-PQ` subpolicy | **On by default** in every policy, at the highest priority (used when the peer supports it); from 10.2, FUTURE allows *only* the hybrids |
-| ML-DSA signatures | Preview only | Enabled in the policies; OpenSSL 3.5 can create ML-DSA keys and certificates |
-| Turning PQC off | Don't enable the preview | `update-crypto-policies --set DEFAULT:NO-PQ` |
-| SSH | `mlkem768x25519-sha256` supported by OpenSSH but not in the policy's `KexAlgorithms` | Enabled and preferred by default |
+| Which release and packages? | `cat /etc/rocky-release; rpm -q crypto-policies openssl-libs` | 10.1 or later, OpenSSL 3.5 |
+| Will TLS offer the hybrid? | `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config` | `*?X25519MLKEM768` at the start |
+| Did this connection get it? | `curl -sv https://HOST/ -o /dev/null`, then read its `SSL connection` line | `X25519MLKEM768` in the third field |
+| One peer breaks on big hellos | `update-crypto-policies --set DEFAULT:NO-PQ` on that client only | a dated ticket to remove it |
+| Is the hybrid used by SSH too? | `ssh -G localhost`, then read its `kexalgorithms` line | `mlkem768x25519-sha256` first ([module 65](65-ssh-under-the-hood.md#post-quantum-ssh-on-rocky-10)) |
 
-!!! tip "Seeing what SSH will actually offer"
-    `ssh -Q kex` lists every key exchange the `ssh` binary *supports*, not what the policy *enables*. To see the effective list for a connection, ask for the resolved client config: `ssh -G host | grep kexalgorithms`. On Rocky 10.1+ it starts with `mlkem768x25519-sha256`.
+### What each Rocky 10 release does
 
-In practice: on Rocky 10.1+, a TLS 1.3 connection between two up-to-date systems (Rocky 10.1, recent browsers, OpenSSL 3.5 clients) negotiates `X25519MLKEM768` automatically. Against an older peer, the handshake falls back to plain X25519 with no error. You can see which one you got:
+[[state:hybrid]] [[state:pending]]
+
+Rocky 10 is one major version that updates in place. A 10.1 machine that runs `dnf update` gets the 10.3 rulebook. Its services keep their old lists until they restart. So "which release?" really means "which `crypto-policies` and `openssl-libs` packages, and when did each service last start?".
+
+| Release | TLS on DEFAULT | FUTURE and FIPS policies | Post-quantum switches | One thing to look for |
+|---|---|---|---|---|
+| 10.0 | OpenSSL 3.2. Classical groups only | Classical | Preview only: the `crypto-policies-pq-preview` package plus `DEFAULT:TEST-PQ`. No `NO-PQ` | No `MLKEM` anywhere in the `Groups` line |
+| 10.1 | OpenSSL 3.5. `X25519MLKEM768` first, with one hybrid and one classical key share. ML-DSA signatures allowed | FUTURE: hybrids first, classical still allowed. FIPS: TLS hybrids added | `NO-PQ` added. `TEST-PQ` moved into the main package | `NO-PQ.pmod` in the modules directory |
+| 10.2 | Unchanged for TLS | FUTURE: hybrids only, TLS 1.3 only. FIPS: SSH gets the NIST-curve hybrids too | Unchanged | On FUTURE, a `Groups` line with no `/` and no `X25519` |
+| 10.3 | Unchanged. Every group name carries `?`. OpenSSL 3.5.9 | Unchanged | `NO-HMAC-SHA1` added. `NO-PQ` now also reaches RPM's signature checks | `NO-HMAC-SHA1.pmod` in the modules directory |
+
+<!-- ev: captures/cp-changelog.txt (crypto-policies changelog in the 10.3 image: 20250424 enable hybrid ML-KEM and pure ML-DSA, NO-PQ introduced, TEST-PQ into main package; 20250602 FIPS hybrid ML-KEM TLS only; 20250714 one PQ and one classic key_share; 20251126/27 FUTURE KEM-ECDH only; 20260216 FIPS NIST hybrids for SSH; 20260525 rpm-sequoia revert, ? prefix; 20260708 NO-HMAC-SHA1) mapped to minors by date; 10.3 row from captures/be and captures/rpm-qa.txt | inference | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
+!!! evidence "Our reading: release boundaries come from the package changelog; the 10.3 row is observed"
+    **Seen on:** the `crypto-policies` changelog and the generated files in the official Rocky 10.3 container image, x86_64, 2026-12-06. The changelog entries are real, for example "openssl: send one PQ and one classic key_share; prioritize PQ groups". Which minor release first shipped each entry is our reading of the dates. We did not capture 10.0, 10.1 or 10.2 systems.
+
+    **Check it yourself:** `rpm -q --changelog crypto-policies | grep -E 'PQ|MLKEM|ML-KEM|FUTURE' | head -20`
+
+[Module 68](68-post-quantum-on-rocky.md#what-each-rocky-10-release-did) has one fold per release with the exact line and token to check on that release.
+
+!!! version "Rocky 9 vs 10"
+    Rocky 9's DEFAULT policy offers no post-quantum group in TLS or SSH. A Rocky 10.3 client talking to a Rocky 9 server therefore falls back to `X25519` with no error and no extra round trip. Before you plan on a Rocky 9 opt-in, run `ls /usr/share/crypto-policies/policies/modules/` on that machine and see what actually exists.
+
+### Read the Groups line
+
+The one line that decides post-quantum TLS for OpenSSL programs is the `Groups` line of the OpenSSL back-end. This is it on a Rocky 10.3 machine on DEFAULT:
 
 ```console
+$ grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config
+Groups = *?X25519MLKEM768:?x25519_mlkem768:?SecP256r1MLKEM768:?p256_mlkem768:?SecP384r1MLKEM1024:?p384_mlkem1024/*?X25519:?secp256r1:?X448:?secp521r1:?secp384r1:?ffdhe2048:?ffdhe3072:?ffdhe4096:?ffdhe6144:?ffdhe8192
+```
+
+Read it in three marks:
+
+- **`/`** splits the line into two lists: the hybrids, then the classical groups.
+- **`*`** marks the one entry in each list that gets a **key share**, a ready-made public value sent in the very first message. So the client sends two shares: `X25519MLKEM768` and `X25519`.
+- **`?`** means "skip this name if this OpenSSL does not know it". The lower-case names such as `x25519_mlkem768` are other spellings of the same three hybrids.
+
+A new server picks the hybrid share. An old server picks the X25519 share. Neither needs an extra round trip, which is why post-quantum by default broke almost nothing. [Module 66](66-the-algorithm-catalog.md#how-the-groups-line-becomes-two-key-shares) draws this line as a figure, and [module 64](64-tls-under-the-hood.md#key-shares-guesses-and-helloretryrequest) shows what happens when a server can use neither share.
+
+GnuTLS and NSS get the same three hybrids in their own spelling. Look for `tls-enabled-group = GROUP-X25519-MLKEM768` in `gnutls.config` and `mlkem768x25519` in `nss.config`.
+
+### Prove which lock a connection got
+
+The policy says what is *allowed*. Only the connection says what was *used*. Work down this funnel, and stop at the first level that surprises you.
+
+<div class="funnel" data-focus="4" role="group" aria-label="TLS post-quantum: supported, allowed, loaded, used" markdown>
+
+1. **Supported:** this OpenSSL knows ML-KEM. `openssl list -kem-algorithms | grep -i mlkem`
+2. **Allowed:** the policy offers the hybrid. `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config`
+3. **Loaded:** the service started after the last policy change. Compare `systemctl show -p ActiveEnterTimestamp httpd` with `ls -l /etc/crypto-policies/state/CURRENT.pol`
+4. **Used:** this connection got the hybrid. `curl -sv https://HOST/ -o /dev/null 2>&1 | grep 'SSL connection'`
+
+</div>
+
+*Each level can only narrow the one above it. A service that started before the policy changed still runs the old list, which is the most common reason level 4 disagrees with level 2.*
+
+curl is on every Rocky box and prints the answer in one line. This was captured on Rocky 10.3 with curl 8.12.1 against a lab server with a P-256 certificate (the same capture [module 64](64-tls-under-the-hood.md#the-core-skill-read-a-handshake-line-by-line) reads in full):
+
+```console
+$ curl -v --cacert ca.crt https://web.lab.example:4433/ 2>&1 | grep 'SSL connection'
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
+```
+
+Read it left to right: protocol, suite, **group** (the key exchange), and the type of the server's certificate key. `X25519MLKEM768` in the third field means hybrid. `x25519` or `secp256r1` there means classical.
+
+`openssl s_client` answers the same question. The Rocky 10.3 image we tested has no `openssl` command, so this block shows the lines to look for, not captured output:
+
+```text title="Example (illustrative)"
 $ openssl s_client -connect web.lab.example:443 -servername web.lab.example </dev/null 2>/dev/null \
     | grep -E 'Negotiated|Temp Key|Cipher is'
 Negotiated TLS1.3 group: X25519MLKEM768
 New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
-$ openssl s_client -connect web.lab.example:443 -groups X25519 </dev/null 2>/dev/null | grep -E 'Negotiated|Temp Key'
-Peer Temp Key: X25519, 253 bits
 ```
 
-??? tip "Why the output line changes"
-    `s_client` prints `Peer Temp Key:` when the server's key share is a classic key it can describe (X25519, P-256), and `Negotiated TLS1.3 group:` when it's a hybrid KEM, which has no single "temp key". OpenSSL 3.2 on Rocky 10.0 prints `Server Temp Key:` instead. So grep for both, or a script that only looks for `Negotiated` sees nothing on a classic connection.
+??? tip "Why the s_client line changes"
+    `s_client` prints `Peer Temp Key:` when the server's key share is a classical key it can describe (for example `X25519, 253 bits`), and `Negotiated TLS1.3 group:` when it is a hybrid KEM, which has no single "temp key". OpenSSL 3.2 on Rocky 10.0 printed `Server Temp Key:` instead. Grep for both, or a script that only looks for `Negotiated` sees nothing on a classical connection.
 
-??? question "For the curious: post-quantum (ML-DSA) certificates"
-    ML-DSA certificates are another matter: browsers and public CAs don't use them yet, so they're for internal experiments only. Creating one with OpenSSL 3.5:
+To see what your client *offers* (both key shares and their sizes), not only what it got, use the Python probe `hello-peek.py` from [module 64](64-tls-under-the-hood.md#a-probe-that-shows-the-key-shares). It needs nothing but Python's `ssl` module, which uses Rocky's OpenSSL and therefore the policy.
 
-    ```console
+### What the hybrid costs on the wire
+
+[[promise:agreement]]
+
+The hybrid costs bytes, not round trips. We captured real TLS 1.3 handshakes on Rocky 10.3: a Python `ssl` client and server on localhost, both over Rocky's OpenSSL 3.5.9 and both under the same policy, once per policy:
+
+| Policy (client and server) | ClientHello | Key shares sent (bytes) | Server chose | ServerHello |
+|---|---:|---|---|---:|
+| `DEFAULT` | 1,534 | `X25519MLKEM768` (1,216) + `X25519` (32) | `X25519MLKEM768` | 1,210 |
+| `DEFAULT:NO-PQ` | 512 | `X25519` (32) | `X25519` | 122 |
+| `FUTURE` | 1,405 | `X25519MLKEM768` (1,216) | `X25519MLKEM768` | 1,210 |
+| `FIPS` (policy only) | 1,564 | `SecP256r1MLKEM768` (1,249) + `secp256r1` (65) | `SecP256r1MLKEM768` | 1,243 |
+| `LEGACY` | 1,550 | `X25519MLKEM768` (1,216) + `X25519` (32) | `X25519MLKEM768` | 1,210 |
+
+The numbers add up. 1,216 bytes is the 1,184-byte ML-KEM-768 public key plus the 32-byte X25519 value. The server's hybrid share is 1,120 bytes: the 1,088-byte ML-KEM ciphertext plus 32. Every run negotiated TLS 1.3 with `TLS_AES_256_GCM_SHA384`.
+
+Turning post-quantum on made the ClientHello three times bigger, and the DEFAULT one no longer fits in one typical TCP segment of payload (about 1,460 bytes). The endpoints don't care. Some old middleboxes do: a firewall, load balancer or inspection box that expects the whole ClientHello in the first packet may stall. The symptom is a **timeout**, not an error. [Module 66](66-the-algorithm-catalog.md#how-the-groups-line-becomes-two-key-shares) charts these sizes, and [module 68](68-post-quantum-on-rocky.md#on-the-wire-big-hellos-middleboxes-and-warnings) follows the middlebox story to the end.
+
+<!-- ev: captures/tls/handshakes.txt via captures/tls/hs.py (Python ssl._msg_callback; key_share parsed from raw ClientHello and ServerHello) | observed | rockylinux/rockylinux:10.3 container, OpenSSL 3.5.9, localhost, P-256 certificate, 2026-12-06 -->
+!!! evidence "Observed: one handshake per policy on Rocky 10.3"
+    **Seen on:** the official Rocky 10.3 container image, x86_64, localhost, a P-256 test certificate, the client's default context, 2026-12-06. The FIPS row was captured with the FIPS policy set, not in FIPS mode. Sizes are handshake message bodies, not whole TCP packets.
+
+    **Check it yourself:** run `hello-peek.py` from module 64 against a local server once per policy, restarting the server after each `update-crypto-policies --set`.
+
+### The switches: NO-PQ, FUTURE, TEST-PQ and FIPS
+
+[[fence:in]]
+
+Four policy strings change post-quantum TLS the most. Here is each one's `Groups` line as Rocky 10.3 generates it. Compare them with the DEFAULT line above.
+
+=== "DEFAULT:NO-PQ"
+
+    ```text
+    Groups = *?X25519:?secp256r1:?X448:?secp521r1:?secp384r1:?ffdhe2048:?ffdhe3072:?ffdhe4096:?ffdhe6144:?ffdhe8192
+    ```
+
+    One list, classical only. The `SignatureAlgorithms` line also loses `?mldsa44:?mldsa65:?mldsa87`.
+
+=== "FUTURE"
+
+    ```text
+    Groups = *?X25519MLKEM768:?x25519_mlkem768:?SecP256r1MLKEM768:?p256_mlkem768:?SecP384r1MLKEM1024:?p384_mlkem1024
+    TLS.MinProtocol = TLSv1.3
+    ```
+
+    Hybrids only, no second list, TLS 1.3 only. RSA keys must be at least 3072 bits.
+
+=== "FIPS"
+
+    ```text
+    Groups = *?SecP256r1MLKEM768:?p256_mlkem768:?X25519MLKEM768:?x25519_mlkem768:?SecP384r1MLKEM1024:?p384_mlkem1024/*?secp256r1:?secp521r1:?secp384r1:?ffdhe2048:?ffdhe3072:?ffdhe4096:?ffdhe6144:?ffdhe8192
+    ```
+
+    The P-256 hybrid first, the X25519 hybrid second, and no plain X25519 or X448. Captured with the FIPS policy set, not in FIPS mode.
+
+=== "FUTURE:NO-PQ"
+
+    ```text
+    Groups = 
+    ```
+
+    Nothing left. FUTURE allows only hybrids and NO-PQ removes them. `update-crypto-policies` still accepts it and exits 0.
+
+<!-- ev: captures/be/{DEFAULT_NO-PQ,FUTURE,FIPS,FUTURE_NO-PQ,DEFAULT_TEST-PQ}/opensslcnf.config generated with update-crypto-policies set; captures/setlog.txt (rc=0 for every set, FUTURE:NO-PQ included) | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
+!!! freshness "As of 2026-12-06 on Rocky 10.3"
+    Every line above comes from the files generated by crypto-policies 20260811. These lists change with `crypto-policies` updates, usually at a minor release. Volatility: medium.
+
+    **Re-check:** `rpm -q crypto-policies; grep -E '^(Groups|TLS.MinProtocol)' /etc/crypto-policies/back-ends/opensslcnf.config`
+
+What each switch is for:
+
+| Setting | Use it for | Watch out |
+|---|---|---|
+| `DEFAULT` | Everything, on 10.1 and later. It already prefers the hybrid | Nothing to switch on: post-quantum key exchange is already there |
+| `DEFAULT:NO-PQ` | One client that must reach a box that breaks on big hellos | It also removes ML-DSA signatures, so it can't talk to a server with an ML-DSA certificate. On 10.3 it also reaches RPM. Set it with a ticket, an owner and a removal date |
+| A TLS-only module | The same problem, without losing the SSH hybrid | Write it once and keep it in config management (below) |
+| `FUTURE` | A lab or enclave where every peer is Rocky 10.2 or later | It refuses every classical-only peer with a bare `handshake failure` that never mentions post-quantum. It also turns off Kerberos (GSSAPI) key exchange in SSH |
+| `DEFAULT:TEST-PQ` | Experiments only | Adds pure ML-KEM groups (no classical half) and more hybrids. Its own header says "Not for production use. May disappear with the next update." On 10.0 it was the only route; since 10.1 it is not how you turn post-quantum on |
+| `FIPS` | FIPS 140 systems, installed with `fips=1` | Prefers `SecP256r1MLKEM768`. See the next section |
+| `FUTURE:NO-PQ` | Nothing | No key exchange left. Never set it |
+
+If only a TLS middlebox is the problem, drop the hybrids from TLS and keep them in SSH with a scoped module. [Module 68](68-post-quantum-on-rocky.md#narrower-drop-post-quantum-from-tls-only) tested this one on Rocky 10.3; the comment lines are copied from `NO-PQ.pmod` and only silence warnings.
+
+```ini title="/etc/crypto-policies/policies/modules/TLS-NO-PQ.pmod"
+# Drop the ML-KEM hybrids from TLS only; SSH keeps them.
+# %suppress_experimental_value_warnings=true
+group@TLS = -*MLKEM*
+# %suppress_experimental_value_warnings=false
+```
+
+Then `sudo update-crypto-policies --set DEFAULT:TLS-NO-PQ` and restart the affected services. The grammar is in [Subpolicies and custom modules](#subpolicies-and-custom-modules) above.
+
+The FUTURE failure is worth seeing once, so you recognise it. This is curl on Rocky 10.3 under `FUTURE`, against a local server that knew only classical groups (captured for [module 68](68-post-quantum-on-rocky.md#future-a-lockout-not-a-stricter-default)):
+
+```console
+$ curl -sS --cacert cert.pem https://localhost:5030/ -o /dev/null
+curl: (35) TLS connect error: error:0A000410:SSL routines::ssl/tls alert handshake failure
+```
+
+### FIPS: the NIST-curve hybrid goes first
+
+[[state:hybrid]]
+
+FIPS changes the hybrid, not the idea. The FIPS policy puts `SecP256r1MLKEM768` first because its classical half is a curve FIPS approves. In our capture a client under the FIPS policy sent a 1,249-byte P-256 hybrid share plus a 65-byte P-256 share, and the server, under the same policy, picked `SecP256r1MLKEM768`. The policy also drops ChaCha20 from the TLS 1.3 suites.
+
+So if your FIPS team expected `X25519MLKEM768` and sees `SecP256r1MLKEM768`, that is the design, and the connection is still hybrid. Two things stay open, and a container cannot answer them:
+
+- **Mode, not policy.** A machine installed with `fips=1` also enforces the FIPS provider's rules. Which hybrids survive there is something to record on such a machine, as [module 68](68-post-quantum-on-rocky.md#fips-nist-curves-first) does in its optional lab.
+- **Validation.** Whether the module that computes the ML-KEM half holds a FIPS 140-3 certificate covering ML-KEM is a separate claim. [Module 63](63-rockys-crypto-stack.md#fips-one-switch-three-different-claims) shows how to check policy, mode and validation separately.
+
+### Who gets the hybrid: interop at a glance
+
+[[promise:agreement]]
+
+Post-quantum key exchange is negotiated, never forced (except under FUTURE). That makes interop gentle and silent at the same time.
+
+| Your Rocky 10.3 client talks to | What happens | What you see |
+|---|---|---|
+| Rocky 10.1 or later, any OpenSSL 3.5 server | Hybrid | `X25519MLKEM768` (or `SecP256r1MLKEM768` from a FIPS-policy client) |
+| Rocky 9, Rocky 10.0, older appliances | Classical, using the X25519 share already sent. No error, no extra round trip | `x25519` in curl's line |
+| A server that knows only NIST curves | One extra round trip (a HelloRetryRequest), then classical | `secp256r1` or `secp384r1` |
+| An old middlebox on the path | Possibly a stall or reset on the big ClientHello | A timeout that `-groups X25519` or `--curves X25519` makes go away |
+| Anything, from a client set to `FUTURE` | Hybrid, or a refusal | `handshake failure` against classical-only peers |
+| A server with an ML-DSA certificate, from a `NO-PQ` client | Refusal | `no suitable signature algorithm` in the server log |
+
+And from the other side, who reaches *your* Rocky 10.1+ server with a hybrid: current Chrome and Firefox releases, curl and Python on Rocky 10.1+, and other OpenSSL 3.5 clients. Programs that bring their own TLS code decide for themselves: Java reads the policy for what to forbid but not for groups, and Go picks its own defaults. A program given its own group list (`curl --curves`, nginx's `ssl_ecdh_curve`, httpd's `SSLOpenSSLConfCmd Groups`) overrides the policy for that program, in both directions. [Module 68](68-post-quantum-on-rocky.md#python-java-go-and-per-program-settings) shows the captures.
+
+!!! example "Worked story: one service times out after the upgrade"
+    **Symptom.** After the client fleet moved to Rocky 10.1, connections to one internal web service time out. Rocky 9 clients reach it fine. The service logs nothing.
+
+    **Evidence.** From an affected client, `curl -sv --curves X25519 https://svc.example.lan/ -o /dev/null` completes, and plain `curl -sv https://svc.example.lan/ -o /dev/null` hangs.
+
+    **Reasoning.** `--curves X25519` changes one thing: the client sends one 32-byte share instead of a hybrid share plus a classical one, so the ClientHello shrinks from about 1,534 bytes to about 512. The service sits behind an old load balancer that mishandles the bigger ClientHello. Rocky 9 clients never send it.
+
+    **Fix.** Upgrade or reconfigure the load balancer. That is the real fix. As a stopgap, set `DEFAULT:TLS-NO-PQ` (or `DEFAULT:NO-PQ`) on the affected clients only, with a ticket to remove it.
+
+    **Check.** After the fix and a return to `DEFAULT`, `curl -sv https://svc.example.lan/ -o /dev/null 2>&1 | grep 'SSL connection'` shows `X25519MLKEM768`.
+
+<div class="quiz" data-answer="3" markdown>
+
+A Rocky 10.3 web server on DEFAULT serves a Rocky 9 client. What does the connection use, and what does anyone see?
+
+- A handshake failure, because Rocky 10.3 requires post-quantum
+- The hybrid, because the server forces it
+- Classical `X25519` from the share the client already sent; nobody sees an error
+
+Right. DEFAULT prefers the hybrid but never requires it. The Rocky 9 client offers no hybrid, so the server picks X25519. Only `FUTURE` turns that silent fallback into a refusal.
+
+</div>
+
+### Signatures: allowed, not yet in use
+
+[[promise:authenticity]] [[state:pending]]
+
+Key exchange is done by default. Signatures are the slow half. Since 10.1 the policies list `mldsa44`, `mldsa65` and `mldsa87` first in OpenSSL's `SignatureAlgorithms` line, so a Rocky 10.3 client accepts an ML-DSA certificate from your own CA. No public CA issues them as of December 2026, and browsers would not accept one. Use them only for private PKI experiments.
+
+```console
+$ grep -o 'mldsa[0-9]*' /etc/crypto-policies/back-ends/opensslcnf.config
+mldsa44
+mldsa65
+mldsa87
+```
+
+??? question "For the curious: make an ML-DSA certificate"
+    OpenSSL 3.5 can create ML-DSA keys and certificates. We did not capture this command, because the Rocky 10.3 image we tested has no `openssl` command (module 68 built its ML-DSA-65 certificate through the same library instead):
+
+    ```text title="Example (illustrative)"
     $ openssl req -x509 -newkey mldsa65 -nodes -keyout pq.key -out pq.crt \
         -days 30 -subj "/CN=pq.lab.example"
     $ openssl x509 -in pq.crt -noout -text | grep -E 'Signature Algorithm|Public Key Algorithm' | head -2
-            Signature Algorithm: ML-DSA-65
-                Public Key Algorithm: ML-DSA-65
     ```
 
-!!! warning "Hybrid key shares are big"
-    An X25519MLKEM768 key share adds over 1 KB to the ClientHello, so it may no longer fit in one packet. Some old middleboxes, load balancers, and IDS appliances mishandle that and drop the connection. If clients on Rocky 10.1 time out against a server that Rocky 9 clients reach fine, test with `-groups X25519` and suspect the network path. `DEFAULT:NO-PQ` is the system-wide escape hatch.
+    Look for `ML-DSA-65` on both lines. Served to a curl client on DEFAULT, the connection line ends in `id-ml-dsa-65`: a hybrid key exchange and a post-quantum signature in one handshake. A single self-signed ML-DSA-65 certificate made a 5,508-byte Certificate message in that capture. [Module 64](64-tls-under-the-hood.md#what-a-post-quantum-certificate-chain-would-cost) prices a whole chain, and [module 68](68-post-quantum-on-rocky.md#post-quantum-certificates-fine-in-your-lab-absent-on-the-internet) has the end-to-end capture.
+
+Package signatures are a separate story: Rocky has published a post-quantum signing key, and packages still carry RSA signatures. [Module 47](47-trust-signatures-and-keys.md#two-key-files-with-one-name-and-a-certificate-gnupg-cannot-read) and [module 68](68-post-quantum-on-rocky.md#signatures-the-slow-half) cover it.
 
 ## TLS in web servers
 
@@ -600,6 +839,11 @@ server {
 
 nginx takes the chain only through `ssl_certificate`, so concatenate leaf then intermediates: `cat web.crt intermediate.crt > web-fullchain.crt`. Test with `sudo nginx -t` before reloading.
 
+Neither config above names key-exchange groups, so both servers offer the policy's hybrids. An `ssl_ecdh_curve` line in nginx, or `SSLOpenSSLConfCmd Groups` in httpd, replaces the policy's list for that server and can quietly remove `X25519MLKEM768`.
+
+!!! tip "OCSP stapling only helps if the certificate names a responder"
+    Stapling (`SSLUseStapling on` in httpd, `ssl_stapling on` in nginx) makes the server fetch the CA's OCSP answer and attach it. It does nothing for a certificate with no OCSP URL, and Let's Encrypt certificates have carried none since 2025-05-07. Check first: `openssl x509 -noout -ocsp_uri -in cert.pem` prints a URL or nothing. [Module 64](64-tls-under-the-hood.md#revocation-crls-back-ocsp-fading-stapling-optional) has the background.
+
 !!! pitfall "SELinux and certificates in odd places"
     Copying a certificate from your home directory with `mv` keeps its `user_home_t` label, and httpd (`httpd_t`) can't read it: "Permission denied" on start despite perfect Unix permissions. Use `cp` into `/etc/pki/tls/…`, or run `sudo restorecon -Rv /etc/pki/tls` ([module 16](16-selinux.md)).
 
@@ -628,7 +872,7 @@ The **HTTP-01** challenge needs port 80 reachable from the internet; the **DNS-0
 
 Two tools answer almost every question. **`openssl s_client`** is a raw TLS client that shows you everything about the handshake. **`curl -v`** shows the same from an application's point of view, including the trust and hostname checks.
 
-```console
+```console title="Example (illustrative)"
 $ openssl s_client -connect web.lab.example:443 -servername web.lab.example -showcerts </dev/null
 CONNECTED(00000003)
 depth=1 CN=Lab Root CA
@@ -668,7 +912,7 @@ How to read it:
 | `-CAfile ca.crt` | Trust a specific CA for this test |
 | `-starttls smtp` | Upgrade a plain-text protocol (smtp, imap, ldap…) to TLS first |
 
-```console
+```console title="Example (illustrative)"
 $ curl -v https://web.lab.example/ -o /dev/null 2>&1 | grep -E '^\*  ?(SSL|Server|subject|start|expire|issuer)'
 * SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / RSASSA-PSS
 * Server certificate:
@@ -679,6 +923,8 @@ $ curl -v https://web.lab.example/ -o /dev/null 2>&1 | grep -E '^\*  ?(SSL|Serve
 *  issuer: CN=Lab Root CA
 *  SSL certificate verify ok.
 ```
+
+The first line's format matches what we captured on Rocky 10.3 with curl 8.12.1 against an RSA-2048 lab server: `X25519MLKEM768` for the group and `RSASSA-PSS` for the signature.
 
 ### Common failures and their error messages
 
@@ -732,7 +978,7 @@ Trace a failed connection with this tree:
 
 <div class="node" data-id="nego" markdown>
 
-**Negotiation failed: no common ground.** Retry with `-tls1_2` and with `-groups X25519`. If one of those works, the peers disagree on versions or groups. Compare `update-crypto-policies --show` on both ends. A Rocky 10.1 client that times out only with PQ groups points to a middlebox (try `DEFAULT:NO-PQ` to confirm). An ancient peer that needs TLS 1.0 or SHA-1 needs to be upgraded; at most opt one app out.
+**Negotiation failed: no common ground.** Retry with `-tls1_2` and with `-groups X25519`. If one of those works, the peers disagree on versions or groups. Compare `update-crypto-policies --show` on both ends. A client on `FUTURE` fails against every classical-only server. A Rocky 10.1+ client that *times out* (no alert) but connects with `-groups X25519` points to a middlebox that chokes on the big hybrid ClientHello (see [Post-quantum TLS on Rocky 10](#post-quantum-tls-on-rocky-10)). An ancient peer that needs TLS 1.0 or SHA-1 needs to be upgraded; at most opt one app out.
 
 </div>
 
@@ -858,6 +1104,12 @@ pkcs11:id=%9E%42%…;type=cert
 
 !!! lab "Lab 1: Your own CA, an httpd site, trusted system-wide"
 
+    - **Tier** A: one Rocky 10 VM with root
+    - **Status** Read-along
+    - **Time** about 30 minutes
+    - **Hardware** any machine that runs a Rocky 10 VM
+    - **Tested on** not run for this revision; written for Rocky 10.1 and later
+
     **Goal:** Issue a certificate from your own CA, serve it with httpd, and make every tool on the system trust it without `-k`.
 
     **You'll need:** a Rocky 10 VM, sudo.
@@ -900,53 +1152,73 @@ pkcs11:id=%9E%42%…;type=cert
     **Check your work:** `curl` works without `-k`, `trust list --filter=ca-anchors | grep 'Lab Root'` finds your CA, and `python3 -c "import urllib.request;print(urllib.request.urlopen('https://web.lab.example').read())"` also works.
 
     ??? success "What just happened?"
-        Before `update-ca-trust`, curl built the chain `web.lab.example → Lab Root CA` but couldn't find Lab Root CA in `/etc/pki/tls/certs/ca-bundle.crt`. After you added it as an anchor, `update-ca-trust` regenerated the bundles that OpenSSL, GnuTLS, Python, and Java read, so all of them trust it at once.
+        Before `update-ca-trust`, curl built the chain `web.lab.example → Lab Root CA` but couldn't find Lab Root CA in `/etc/pki/tls/certs/ca-bundle.crt`. After you added it as an anchor, `update-ca-trust` regenerated the bundles that OpenSSL, Python and Java read, and GnuTLS and NSS see the anchor straight away through p11-kit, so all of them trust it at once.
 
     **Clean up:** keep everything for Labs 2 to 4. At the end of the module: `sudo systemctl disable --now httpd; sudo mv /etc/httpd/conf.d/ssl.conf.orig /etc/httpd/conf.d/ssl.conf; sudo rm /etc/pki/ca-trust/source/anchors/lab-root-ca.crt /etc/pki/tls/certs/web.crt /etc/pki/tls/private/web.key /var/www/html/index.html; sudo update-ca-trust; sudo sed -i '/web.lab.example/d' /etc/hosts; rm -rf ~/ca`.
 
-!!! lab "Lab 2: Inspect the negotiated key exchange group"
+!!! lab "Lab 2: Prove the post-quantum key exchange, then switch it off"
 
-    **Goal:** See post-quantum hybrid key exchange (or its absence) on your own machine.
+    - **Tier** A: one Rocky 10 VM with root
+    - **Status** Tested partly
+    - **Time** about 15 minutes
+    - **Hardware** any machine that runs a Rocky 10 VM
+    - **Tested on** Rocky 10.3 container image, 2026-12-06: the policy lines in steps 2 and 5 and the curl line format were captured; the httpd and `openssl s_client` steps were not run
+
+    **Goal:** Walk the four funnel levels on your own httpd, then switch post-quantum off and watch every level change.
 
     **You'll need:** Lab 1.
 
-    1. Check your versions and policy:
+    1. Check your release, packages and policy:
 
         ```console
         $ cat /etc/rocky-release
-        $ openssl version
+        $ rpm -q crypto-policies openssl-libs
         $ update-crypto-policies --show
         ```
 
-    2. Connect and look at the group:
+    2. Allowed: read the `Groups` line. On 10.1 and later it starts with `Groups = *?X25519MLKEM768` (the `?` marks arrived with 10.3):
 
         ```console
-        $ openssl s_client -connect web.lab.example:443 -servername web.lab.example </dev/null 2>/dev/null | grep -E 'Negotiated|Temp Key|Cipher is'
-        $ curl -sv https://web.lab.example/ -o /dev/null 2>&1 | grep 'SSL connection'
+        $ grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config
         ```
 
-    3. Force classic key exchange, then a hybrid explicitly:
+    3. Used: connect and look at the group:
+
+        ```console
+        $ curl -sv https://web.lab.example/ -o /dev/null 2>&1 | grep 'SSL connection'
+        $ openssl s_client -connect web.lab.example:443 -servername web.lab.example </dev/null 2>/dev/null | grep -E 'Negotiated|Temp Key|Cipher is'
+        ```
+
+    4. Force a classical group, then the hybrid on purpose:
 
         ```console
         $ openssl s_client -connect web.lab.example:443 -groups X25519 </dev/null 2>/dev/null | grep -E 'Negotiated|Temp Key'
         $ openssl s_client -connect web.lab.example:443 -groups X25519MLKEM768 </dev/null 2>&1 | grep -E 'Negotiated|Temp Key|error'
         ```
 
-    4. On Rocky 10.1 or later, turn PQC off system-wide, restart httpd, and repeat step 2:
+    5. On Rocky 10.1 or later, turn post-quantum off, check the file, restart httpd (the server side), and repeat step 3 (curl and s_client start fresh, so they need no restart):
 
         ```console
         $ sudo update-crypto-policies --set DEFAULT:NO-PQ
+        $ grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config
+        Groups = *?X25519:?secp256r1:?X448:?secp521r1:?secp384r1:?ffdhe2048:?ffdhe3072:?ffdhe4096:?ffdhe6144:?ffdhe8192
         $ sudo systemctl restart httpd
         ```
 
-    **Check your work:** on Rocky 10.1+, step 2 shows `Negotiated TLS1.3 group: X25519MLKEM768`, and after step 4 it shows `Peer Temp Key: X25519, 253 bits`. On Rocky 10.0, step 2 shows `Server Temp Key: X25519, 253 bits`, the `-groups X25519MLKEM768` attempt fails because OpenSSL 3.2 doesn't know that group, and step 4 doesn't apply (`NO-PQ` doesn't exist there).
+    **Check your work:** on Rocky 10.1 and later, step 3 shows `X25519MLKEM768` as the third field of curl's line and `Negotiated TLS1.3 group: X25519MLKEM768` from s_client. After step 5, the `Groups` line has no `MLKEM` (the line above was captured on 10.3), curl's third field reads `x25519`, and s_client prints `Peer Temp Key: X25519, 253 bits`. On Rocky 10.0, step 3 shows `Server Temp Key: X25519, 253 bits`, the `-groups X25519MLKEM768` attempt fails because OpenSSL 3.2 doesn't know that group, and step 5 doesn't apply (`NO-PQ` doesn't exist there).
 
     ??? question "Why does a 10.1 client still connect to a Rocky 9 server?"
-        The client offers several groups in its ClientHello, hybrid first. A server that doesn't know ML-KEM simply picks X25519 (or asks for it with a HelloRetryRequest). Hybrid key exchange is negotiated, never forced, unless you restrict the groups.
+        The client sends two key shares, the hybrid and X25519. A server that doesn't know ML-KEM simply uses the X25519 share, with no extra round trip. Only a server that can use neither share asks for another group with a HelloRetryRequest. Hybrid key exchange is negotiated, never forced, unless you restrict the groups (or set `FUTURE`).
 
     **Clean up:** `sudo update-crypto-policies --set DEFAULT && sudo systemctl restart httpd`.
 
 !!! lab "Lab 3: Switch to FUTURE and watch a weak certificate fail"
+
+    - **Tier** C: a throwaway Rocky 10 VM for policy switching
+    - **Status** Read-along
+    - **Time** about 20 minutes
+    - **Hardware** any machine that runs a Rocky 10 VM
+    - **Tested on** not run for this revision; the FUTURE policy lines it relies on were captured on Rocky 10.3, 2026-12-06
 
     **Goal:** See a crypto policy reject a certificate that DEFAULT accepts, then fix it properly.
 
@@ -996,6 +1268,12 @@ pkcs11:id=%9E%42%…;type=cert
 
 !!! lab "Lab 4: Diagnose three broken handshakes"
 
+    - **Tier** A: one Rocky 10 VM with root
+    - **Status** Read-along
+    - **Time** about 15 minutes
+    - **Hardware** any machine that runs a Rocky 10 VM
+    - **Tested on** not run for this revision; written for Rocky 10.1 and later
+
     **Goal:** Reproduce classic failures and identify each from its error.
 
     **You'll need:** Lab 1.
@@ -1043,6 +1321,12 @@ pkcs11:id=%9E%42%…;type=cert
 !!! pitfall "Wrong order in the chain file"
     The leaf must come first, followed by intermediates in order. A file with the intermediate first makes httpd or nginx fail with a key mismatch ("key values mismatch").
 
+!!! pitfall "NO-PQ as a permanent fix"
+    `DEFAULT:NO-PQ` set for one broken load balancer and never removed turns every connection on that host back to classical, and on 10.3 it also reaches RPM's signature checks. Prefer a TLS-only module on the affected clients, give it a removal date, and re-check it at every minor upgrade.
+
+!!! pitfall "Expecting a policy change to show up in a running service"
+    The `Groups` line changes the moment you run `update-crypto-policies`, but httpd, nginx and every other daemon keep the list they loaded at start. If the file says hybrid and the connection says `x25519`, check when the service last started.
+
 !!! pitfall "LEGACY as a permanent fix"
     Switching a whole server to `LEGACY` to fix one old client weakens every service on it. Use a scoped custom module or configure the one application instead, and plan to retire the old client.
 
@@ -1060,6 +1344,9 @@ pkcs11:id=%9E%42%…;type=cert
 | `openssl x509 -req -in r.csr -CA ca.crt -CAkey ca.key -extfile e.ext -out c.pem` | Sign a CSR with your CA |
 | `openssl s_client -connect h:443 -servername h -showcerts` | Inspect a live handshake and chain |
 | `openssl s_client -connect h:443 -groups X25519` | Force a key exchange group |
+| `curl -sv https://h/ -o /dev/null` | Read the `SSL connection` line: the group is the third field |
+| `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config` | Which groups TLS offers, and which get a key share (`*`) |
+| `update-crypto-policies --set DEFAULT:NO-PQ` | Turn post-quantum off (10.1 and later); restart services |
 | `curl -v https://h/` | Handshake and verification from a client's view |
 | `cp ca.crt /etc/pki/ca-trust/source/anchors/` then `update-ca-trust` | Trust a private CA system-wide |
 | `trust list --filter=ca-anchors` | List trusted roots |
@@ -1141,7 +1428,7 @@ Only after the service restarts; libraries read the policy at start-up.
 
 What is X25519MLKEM768?
 
-A hybrid TLS key exchange combining classic X25519 with post-quantum ML-KEM-768. Default on Rocky 10.1 and later.
+A hybrid TLS key exchange combining classic X25519 with post-quantum ML-KEM-768. Preferred by default on Rocky 10.1 and later, sent next to a plain X25519 share so old servers can still answer at once.
 
 </div>
 
@@ -1149,7 +1436,7 @@ A hybrid TLS key exchange combining classic X25519 with post-quantum ML-KEM-768.
 
 How do you turn post-quantum key exchange off on Rocky 10.1+?
 
-`update-crypto-policies --set DEFAULT:NO-PQ`, then restart services.
+`update-crypto-policies --set DEFAULT:NO-PQ`, then restart services. It also drops ML-DSA signatures. Never combine it with FUTURE: `FUTURE:NO-PQ` leaves no key exchange at all.
 
 </div>
 
@@ -1171,16 +1458,19 @@ The server didn't send its intermediate, or the client doesn't trust the root.
     - Clients validate a **chain** from the leaf to a trusted root, check the **SAN** against the hostname, and check the **dates**.
     - Rocky has one **trust store**: add CAs to `/etc/pki/ca-trust/source/anchors/` and run `update-ca-trust`.
     - **crypto-policies** configure OpenSSL, GnuTLS, NSS, Java, SSH, and more from one setting; customise with **subpolicies** and `.pmod` modules; restart services after changes.
-    - Rocky 10.1+ uses **hybrid post-quantum key exchange** (X25519MLKEM768) by default; 10.0 needs the preview; `NO-PQ` turns it off.
+    - Rocky 10.1+ offers **hybrid post-quantum key exchange** (X25519MLKEM768) plus a classical X25519 share by default, and falls back silently; 10.0 had only a preview; 10.2 made FUTURE hybrid-only; 10.3 adds `NO-HMAC-SHA1`. Prove the group with curl's `SSL connection` line, use `NO-PQ` only as a dated escape hatch, and never set `FUTURE:NO-PQ`.
     - Send the full chain (leaf first) from httpd and nginx; automate public certificates with **certbot** and its renewal timer.
     - `openssl s_client` and `curl -v` tell you exactly which check failed. Never settle for `-k`.
 
 ## Go deeper
 
 - [[man:update-crypto-policies(8)]] [[man:crypto-policies(7)]] [[man:update-ca-trust(8)]] [[man:trust(1)]] [[man:openssl-s_client(1ossl)]] [[man:openssl-x509(1ossl)]] [[man:x509v3_config(5ossl)]]
-- [Red Hat: Using system-wide cryptographic policies (RHEL 10)](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/using-system-wide-cryptographic-policies)
-- [Red Hat blog: What's new in post-quantum cryptography in RHEL 10.1](https://www.redhat.com/en/blog/whats-new-post-quantum-cryptography-rhel-101)
-- [RFC 8446: The TLS Protocol Version 1.3](https://www.rfc-editor.org/rfc/rfc8446)
-- [Let's Encrypt: How it works](https://letsencrypt.org/how-it-works/)
+- [crypto-policies on GitLab](https://gitlab.com/redhat-crypto/fedora-crypto-policies): the upstream `.pol` and `.pmod` sources, including `NO-PQ` and `TEST-PQ`, and the generators behind every back-end file.
+- [Rocky Linux documentation](https://docs.rockylinux.org/): release notes for each Rocky 10 minor release.
+- [RFC 9846: TLS 1.3](https://www.rfc-editor.org/rfc/rfc9846): the current TLS 1.3 specification (July 2026). It replaces RFC 8446; the protocol on the wire is unchanged.
+- [draft-ietf-tls-ecdhe-mlkem](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/): the IETF draft that defines `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`.
+- [OpenSSL 3.5 documentation](https://docs.openssl.org/3.5/) and [NIST FIPS 203 (ML-KEM)](https://csrc.nist.gov/pubs/fips/203/final): the library Rocky 10.1+ ships and the standard behind its hybrids.
+- [Let's Encrypt: How it works](https://letsencrypt.org/how-it-works/). For OCSP stapling, check that a certificate has an OCSP URL first; [module 64](64-tls-under-the-hood.md#revocation-crls-back-ocsp-fading-stapling-optional) explains why many no longer do.
+- The crypto series goes deeper: [63 · Rocky's crypto stack](63-rockys-crypto-stack.md), [64 · TLS under the hood](64-tls-under-the-hood.md), [66 · The algorithm catalog](66-the-algorithm-catalog.md), [67 · The quantum threat and the new maths](67-the-quantum-threat-and-pqc.md) and [68 · Post-quantum on Rocky](68-post-quantum-on-rocky.md).
 
 **Next:** [34 · nftables and Traffic Control](34-nftables-and-traffic-control.md)

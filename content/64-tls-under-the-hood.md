@@ -7,7 +7,7 @@ description: Read a TLS handshake line by line on Rocky 10. See which key shares
 
 <ul class="module-meta">
   <li>⏱ ~3 hours</li>
-  <li>5 labs + 2 optional</li>
+  <li>5 labs + 1 optional</li>
   <li>Builds on: 62 · Strangers agree on a secret, 63 · Rocky's crypto stack, 33 · TLS, Certificates and Crypto Policies</li>
   <li>Environment: Tier A</li>
   <li>Verified: Rocky 10.3 policy files and TLS handshakes, 2026-12-06</li>
@@ -141,7 +141,7 @@ Click a layer to see which tool keeps which promise in one TLS 1.3 connection on
 
 </div>
 
-The stack reads from the bottom of the conversation upward: randomness feeds the key exchange, the signature binds that exchange to a name, HKDF turns it into keys, the records use them, and the trust layer decides whether the name was worth believing. Only the exchange and the signature use public-key maths, so only those two change for post-quantum.
+Read the layers in order: randomness feeds the key exchange, the signature binds that exchange to a name, HKDF turns it into keys, the records use them, and the trust layer decides whether the name was worth believing. Only the key exchange and the signatures (the server's own, and the CA signatures in its chain) use public-key maths, so only those change for post-quantum. HKDF and AES-256-GCM stay as they are.
 
 ### The few things that solve most problems
 
@@ -166,18 +166,14 @@ The flow for picking one: if the handshake fails, look at the group and suite li
 | **key_share** | The extension that carries a public key share for one group |
 | **supported_groups** | The list of groups the client accepts, longer than the key shares it sends |
 | **HelloRetryRequest (HRR)** | "Send me a share for this other group": costs one extra round trip |
-| **EncryptedExtensions** | The server's first encrypted message in TLS 1.3 (ALPN and similar) |
 | **Certificate** | The message that carries the server's certificate chain |
 | **CertificateVerify** | The server's signature over the transcript so far |
 | **Finished** | A MAC over the whole transcript, one from each side |
-| **PSK** | Pre-shared key; in TLS 1.3 usually from a session ticket |
-| **Session ticket** | A sealed blob the server gives the client so the next handshake can skip the certificate |
+| **Session ticket, PSK** | A sealed blob the server gives the client; offered back as a pre-shared key (PSK), it lets the next handshake skip the certificate |
 | **0-RTT** | Early data sent with the first message of a resumed connection; replayable |
 | **SNI** | Server Name Indication: the host name, sent in clear in the ClientHello |
-| **ALPN** | Which application protocol to speak inside TLS, such as `h2` |
 | **ECH** | Encrypted Client Hello, which hides the SNI; not in Rocky 10's OpenSSL |
 | **SAN** | Subject Alternative Name: the names a certificate is valid for |
-| **Intermediate** | A CA certificate between your leaf and the root; the server must send it |
 | **CRL** | Certificate Revocation List: a signed list of revoked serial numbers |
 | **OCSP** | Online status check for one certificate; optional for public CAs since 2024 |
 | **CT** | Certificate Transparency: public logs of every publicly trusted certificate |
@@ -210,7 +206,7 @@ $ curl -v --cacert ca.crt https://web.lab.example:4433/ 2>&1 | grep -E 'SSL conn
 *  issuer: CN=Lab Issuing CA
 ```
 
-Read the first line left to right: protocol, suite (the AEAD and the hash), group (the key exchange) and the server's key type (`id-ecPublicKey` is an elliptic-curve key, so the signature is ECDSA). The second line is the name check that `s_client` skips. Captured on Rocky 10.3 with curl 8.12.1, against a lab server with a P-256 certificate, 2026-12-06.
+Read the first line left to right: protocol, suite (the AEAD and the hash), group (the key exchange) and the server's signature type (`id-ecPublicKey` is an elliptic-curve key, so ECDSA; our RSA-2048 lab server showed `RSASSA-PSS`, our ML-DSA-65 one `id-ml-dsa-65`). The second line is the name check that `s_client` skips. Captured on Rocky 10.3 with curl 8.12.1, against a lab server with a P-256 certificate, 2026-12-06.
 
 ### A probe that shows the key shares
 
@@ -295,18 +291,58 @@ Module 62's capture had a 1,534-byte ClientHello. This one is 1,540 bytes becaus
 ??? success "Answer"
     The third field of `* SSL connection using` names the group. `X25519MLKEM768` (or another `MLKEM` name) means the key exchange was hybrid. `x25519` or `secp256r1` means classical. The certificate's signature is a separate question, and it is still classical almost everywhere.
 
-**Case B.** `s_client` prints `Verify return code: 0 (ok)` against `api.lab.example`, but curl says the name does not match.
+**Case B.** The probe shows a `HelloRetryRequest` line against one server, and not against another.
 
 ??? success "Answer"
-    `s_client` checked the chain and dates, not the name, because you did not pass `-verify_hostname api.lab.example`. curl always checks. Read the names with `openssl x509 -noout -ext subjectAltName` and reissue the certificate with the missing name.
+    The first server could use neither of the client's two key shares, so it named the group it wanted and cost a round trip. The next section shows why.
 
-## Two handshakes side by side: TLS 1.2 and TLS 1.3
+### Try it: read your own handshake
+
+<div class="terminal-sim" data-title="Read your own handshake" markdown>
+
+<div class="task" data-expect="grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config||grep ^Groups /etc/crypto-policies/back-ends/opensslcnf.config||grep Groups /etc/crypto-policies/back-ends/opensslcnf.config" data-hint="grep for Groups in /etc/crypto-policies/back-ends/opensslcnf.config." markdown>
+
+**Step 1.** On a DEFAULT box, show the line that decides which key shares OpenSSL programs send.
+
+```text
+Groups = *?X25519MLKEM768:?x25519_mlkem768:?SecP256r1MLKEM768:?p256_mlkem768:?SecP384r1MLKEM1024:?p384_mlkem1024/*?X25519:?secp256r1:?X448:?secp521r1:?secp384r1:?ffdhe2048:?ffdhe3072:?ffdhe4096:?ffdhe6144:?ffdhe8192
+```
+
+</div>
+
+<div class="task" data-expect="python3 hello-peek.py web.lab.example 4433 ca.crt" data-hint="python3, then hello-peek.py, the host web.lab.example, the port 4433 and the CA file ca.crt." markdown>
+
+**Step 2.** Run the probe against the lab server `web.lab.example` on port 4433, trusting `ca.crt`.
+
+```text
+ClientHello         1540 bytes, key shares: X25519MLKEM768 (1216), X25519 (32)
+ServerHello         1210 bytes, chose X25519MLKEM768, share 1120 bytes
+Certificate          848 bytes
+CertificateVerify     79 bytes
+Result: TLSv1.3, TLS_AES_256_GCM_SHA384
+```
+
+</div>
+
+<div class="task" data-expect="curl -v --cacert ca.crt https://web.lab.example:4433/ 2>&1 | grep 'SSL connection'||curl -v --cacert ca.crt https://web.lab.example:4433/ -o /dev/null 2>&1 | grep 'SSL connection'||curl -v --cacert ca.crt https://web.lab.example:4433/ 2>&1 | grep &quot;SSL connection&quot;" data-hint="curl -v with --cacert ca.crt and the https URL, then 2>&1 into grep 'SSL connection'." markdown>
+
+**Step 3.** Ask curl for its one-line summary of the same connection.
+
+```text
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
+```
+
+</div>
+
+</div>
+
+All three outputs were captured on Rocky 10.3 on 2026-12-06.
+
+## Two handshakes compared: TLS 1.2 and TLS 1.3
 
 [[promise:agreement]] [[promise:authenticity]] [[promise:secrecy]]
 
 Rocky's DEFAULT policy still allows TLS 1.2, so you will meet both. We ran the same lab server twice on Rocky 10.3, once with the client capped at TLS 1.2, and recorded every byte through a relay in the middle: the observer's seat. Press Next on each ladder to walk it.
-
-<div class="ladder-pair" markdown>
 
 <div class="ladder" data-title="TLS 1.2: two round trips" data-left="Client" data-right="Server" data-observer="Eve sees" data-reveal markdown>
 
@@ -323,11 +359,7 @@ Rocky's DEFAULT policy still allows TLS 1.2, so you will meet both. We ran the s
 </div>
 
 <div class="msg" data-dir="right" data-label="ClientKeyExchange, Finished" data-seen="the client's share, then ciphertext" markdown>
-The client's share in clear, then its first encrypted message.
-</div>
-
-<div class="msg" data-dir="left" data-label="NewSessionTicket, Finished" data-seen="a sealed ticket, then ciphertext" markdown>
-Only now has the server proved it holds the keys.
+The client's share in clear, then its first encrypted message. The server answers with a ticket and its own Finished.
 </div>
 
 <div class="divider" data-label="Two round trips before data"></div>
@@ -370,8 +402,6 @@ Tickets for next time, sent after the handshake.
 
 </div>
 
-</div>
-
 *In words: TLS 1.2 needs two round trips and shows the certificate to anyone on the path. TLS 1.3 sends key shares in the first message, so it finishes in one round trip and encrypts everything after the ServerHello, the certificate included. In both, the server name travels in clear.*
 
 <figure class="cfig" markdown>
@@ -398,7 +428,7 @@ The grid sums up the capture: the server name and the key shares are readable in
     - **Every non-AEAD cipher** (CBC with a separate MAC, RC4, 3DES), **compression and renegotiation**, all sources of real attacks.
     - **SHA-1 in handshake signatures.** The old codepoints survive only for signatures inside certificates, and Rocky's policy rejects SHA-1 there anyway.
 
-    On Rocky, TLS 1.2 is still allowed by DEFAULT, but the policy already strips its worst parts: no RSA key exchange (`-kRSA` in the `CipherString`), no CBC in FUTURE and FIPS. We counted 31 TLS 1.2 suites enabled under DEFAULT on 10.3; none uses plain RSA key exchange.
+    On Rocky, TLS 1.2 is still allowed by DEFAULT, but the policy already strips its worst parts: no RSA key exchange (`-kRSA` in the `CipherString`), no CBC in FUTURE and FIPS. Python's `get_ciphers()` listed 31 TLS 1.2 suites under DEFAULT on 10.3 (many of them need a pre-shared key, so a normal connection can use fewer); none uses plain RSA key exchange.
 
 !!! version "TLS 1.3 got a new RFC in 2026"
     The IETF republished TLS 1.3 as RFC 9846 in July 2026. It replaces RFC 8446, keeps the version number and the wire protocol, and formally obsoletes the TLS 1.2 document, RFC 5246. Nothing changes on the wire or on Rocky. Section numbers differ between the two RFCs, so check a citation against RFC 9846 before you quote it. TLS 1.2 is still deployed and still allowed by Rocky's DEFAULT policy.
@@ -483,7 +513,7 @@ Three marks do the work:
 
 - **`/`** splits the list into tuples: post-quantum hybrids first, classical groups second. The server picks from the first tuple it shares with the client.
 - **`*`** marks the group in each tuple that gets a key share. So the client sends exactly two: `X25519MLKEM768` and `X25519`.
-- **`?`** means "skip this name if this OpenSSL does not know it". Each hybrid is listed twice, under its standard name and an older alias.
+- **`?`** means "skip this name if this OpenSSL does not know it". Each hybrid is listed twice: under OpenSSL's own name, and under the spelling that the older `oqsprovider` plug-in used.
 
 <div class="decode" role="group" aria-label="X25519MLKEM768 decoded">
 <span data-slot="kex" data-note="classical half: X25519, 32 bytes">X25519</span><span data-slot="kex" data-note="post-quantum half: ML-KEM">MLKEM</span><span data-slot="param" data-note="ML-KEM parameter set 768">768</span>
@@ -514,13 +544,7 @@ An 88-byte ServerHello with the fixed retry value. No keys yet.
 </div>
 
 <div class="msg" data-dir="left" data-label="ServerHello + P-256 share" data-seen="the server's share" markdown>
-The handshake carries on as usual, one round trip late.
-</div>
-
-<div class="divider" data-label="Handshake keys derived (HKDF)"></div>
-
-<div class="msg" data-dir="left" data-lock data-label="Certificate, CertificateVerify, Finished" data-seen="only ciphertext" markdown>
-Encrypted from here on.
+The handshake carries on as usual, encrypted from here, one round trip late.
 </div>
 
 </div>
@@ -625,7 +649,7 @@ After the handshake, the server sends tickets. Each one holds the resumption sec
 
 <div class="step" data-title="Come back with a ticket" markdown>
 
-Later, the client sends its ClientHello with a ticket inside. Ours grew from 1,540 to 1,811 bytes. The server opens the ticket with its ticket key and recovers the secret. Nothing is stored per client, just like a cloakroom that writes everything on the stub.
+Later, the client sends its ClientHello with a ticket inside. Ours grew from 1,540 to 1,811 bytes. The server opens the ticket with its ticket key and recovers the secret. Unlike a real cloakroom, the server stores nothing per client: everything it needs is sealed inside the ticket.
 
 </div>
 
@@ -647,11 +671,11 @@ The picture shows a client that receives sealed tickets after a full handshake a
 
     **Check it yourself:** Lab 4 runs the same test with a 10-line script and with `openssl s_client -sess_out`/`-sess_in`.
 
-Where the coat-check picture breaks: a real stub is single-use, but a ticket may be accepted more than once unless the server tracks it. And whoever steals the ticket key can open every ticket it sealed, so servers must rotate it.
+**Where it breaks:** a real stub is single-use, but a ticket may be accepted more than once unless the server tracks it. And whoever steals the ticket key can open every ticket it sealed, so servers must rotate it.
 
 ### 0-RTT: data before the handshake ends
 
-A client with a ticket may also send **early data** (0-RTT) inside its very first flight, encrypted with keys from the ticket alone. It saves a round trip. It also has a flaw the protocol cannot fix: nothing in that first flight is fresh, so anyone who records it can send it again.
+A client with a ticket may also send **early data** (0-RTT) inside its very first flight, encrypted with keys from the ticket alone. It saves a round trip. It also has a flaw the protocol cannot fully fix: the early-data keys come from the ticket and the ClientHello only, with nothing fresh from the server yet. So anyone who records that first flight can send it again, and the server cannot tell the copy from the original.
 
 <figure class="cfig" markdown>
 <div class="cfig__art">
@@ -701,7 +725,7 @@ The four checks are chain (a path of valid signatures to a root you trust), date
 | Chain | Client trusted a different root | 20, `unable to get local issuer certificate` | (same as above) |
 | None | Wrong name, hostname check turned off | Connected, no error | Connected with `-k` |
 
-The last row is the trap from this module's opening. Turn off the name check, as `s_client` does unless you pass `-verify_hostname`, and a perfectly valid certificate for the wrong host is accepted.
+The last row is the trap from this module's opening. Turn off the name check, as `s_client` does unless you pass `-verify_hostname`, and a perfectly valid certificate for the wrong host is accepted. Note also that the name lives in the **SAN**: the old Common Name (CN) is ignored when a SAN is present, and public CAs must put every name in the SAN.
 
 <!-- ev: m64cap cap.py verification tests and ctest.sh/ctest2.sh (curl 8.12.1) against Python TLS servers with lab chains made by mkcerts.py through libcrypto | observed | rockylinux/rockylinux:10.3 container, OpenSSL 3.5.9, 2026-12-06 -->
 !!! evidence "Observed: each broken check gives its own error"
@@ -710,10 +734,6 @@ The last row is the trap from this module's opening. Turn off the name check, as
     The verify codes come from OpenSSL itself (`SSLCertVerificationError.verify_code`). The name check also failed for a leaf whose CN was `other.lab.example` but whose SAN held only `web.lab.example`, when we connected as `other.lab.example`: code 62.
 
     **Check it yourself:** Lab 3 and Lab 5 break the name and chain checks with `s_client`, `curl` and `openssl verify`.
-
-### The name lives in the SAN, not the CN
-
-Clients compare the host name with the **Subject Alternative Name** list. The old Common Name (CN) is ignored when a SAN is present, and public CAs must put every name in the SAN. Our CN test above proves it on Rocky: a CN that matched did not help. Read the names with `openssl x509 -noout -ext subjectAltName -in cert.pem`.
 
 ### Lifetimes are shrinking
 
@@ -734,8 +754,8 @@ Public certificates used to live for up to 398 days. The CA/Browser Forum, where
 
 *The maximum halves twice in three years and ends at 47 days in 2029. Let's Encrypt, already at 90 days, goes to 64 and then 45. A certificate that a person renews by hand will eventually expire on that person.*
 
-<!-- ev: CA/B Forum ballot SC-081v3 and letsencrypt.org posts (blueprint F64-7, F64-11) | stated by the project | cabforum.org and letsencrypt.org, checked for the blueprint, 2026-12 -->
-!!! freshness "As of 2026-12-06"
+<!-- ev: CA/B Forum ballot SC-081v3 and letsencrypt.org posts (blueprint F64-7, F64-11) | official | cabforum.org and letsencrypt.org, checked for the blueprint, 2026-12 -->
+!!! freshness "As of 2026-12-06 on Rocky 10.3"
     Only the 200-day step is in force today. The same ballot shortens how long a CA may reuse a domain check: 200 days now, 100 days from 2027-03-15, 10 days from 2029-03-15. Let's Encrypt's opt-in `shortlived` profile (160 hours, about six days) and its IP-address certificates became generally available on 2026-01-15. Volatility: high; dates can slip.
 
     **Re-check:** `openssl x509 -noout -dates -in /etc/pki/tls/certs/YOUR-CERT.pem`
@@ -755,15 +775,15 @@ CA/B Forum ballot SC-063 made CRLs mandatory and OCSP optional for public CAs fr
 
 In practice, short lifetimes are now the main defence: a stolen key for a 47-day certificate is useful for weeks, not a year.
 
-<!-- ev: CA/B Forum SC-063; letsencrypt.org OCSP end-of-life posts (blueprint F64-8, F64-9, F64-14) | stated by the project | cabforum.org and letsencrypt.org, checked for the blueprint, 2026-12 -->
-!!! freshness "As of 2026-12-06"
+<!-- ev: CA/B Forum SC-063; letsencrypt.org OCSP end-of-life posts (blueprint F64-8, F64-9, F64-14) | official | cabforum.org and letsencrypt.org, checked for the blueprint, 2026-12 -->
+!!! freshness "As of 2026-12-06 on Rocky 10.3"
     Public CAs must publish CRLs; OCSP is optional, and Let's Encrypt runs none. Other CAs still include OCSP URLs in some certificates. Volatility: medium.
 
     **Re-check:** `openssl x509 -noout -ocsp_uri -ext crlDistributionPoints -in cert.pem`
 
 ### Certificate Transparency: every public certificate is published
 
-Every publicly trusted certificate is written to public, append-only **Certificate Transparency** logs before browsers accept it. Anyone can search them, for example at crt.sh. That catches CAs that mis-issue. It also means every name you put in a public certificate is public, internal host names included.
+Every publicly trusted certificate is written to public, append-only **Certificate Transparency** logs before browsers accept it. Anyone can search them, for example at crt.sh. That catches CAs that mis-issue. It also means every name you put in a public certificate is public, internal host names included. Try it: search crt.sh for your domain with a leading `%.` and mark every host name that was not meant to be public.
 
 ### Public certificates no longer do client authentication
 
@@ -781,7 +801,7 @@ client: ssl/tls alert unsupported certificate
 The same client with a `clientAuth` certificate from the same lab CA connected. Client certificates belong to a private CA you run (module 33 builds one).
 
 <!-- ev: m64cap cap2.py mtls_serverauth_only and mtls_clientauth (server CERT_REQUIRED with the lab root; client chain leaf + intermediate) | observed | rockylinux/rockylinux:10.3 container, Python 3.12 ssl over OpenSSL 3.5.9, 2026-12-06 -->
-!!! freshness "As of 2026-12-06"
+!!! freshness "As of 2026-12-06 on Rocky 10.3"
     As of this date no valid Let's Encrypt certificate carries `clientAuth`. Other public CAs have announced their own cut-off dates. The two error lines above were captured on Rocky 10.3; the server line is Python's wording around OpenSSL's reason text. Volatility: medium.
 
     **Re-check:** `openssl x509 -noout -ext extendedKeyUsage -in client.pem`
@@ -790,7 +810,7 @@ The same client with a `clientAuth` certificate from the same lab CA connected. 
 
 [[promise:authenticity]] [[state:pending]]
 
-Key exchange went post-quantum on Rocky in 10.1. Signatures have not, because of size. We built three lab chains with Rocky 10.3's own library (leaf plus intermediate, same shape for each) and measured one TLS 1.3 handshake with each.
+Key exchange went post-quantum on Rocky in 10.1. Signatures have not: public CAs and browsers are not ready, and the certificates are big. We built three lab chains with Rocky 10.3's own library (leaf plus intermediate, same shape for each) and measured one TLS 1.3 handshake with each.
 
 <div class="barchart" data-scale="log" data-unit="bytes" data-mark="1460|One TCP segment of payload (typical);14600|First flight a new TCP connection can send, about 14 KB" data-title="Server handshake bytes by certificate type, Rocky 10.3" markdown>
 
@@ -814,7 +834,7 @@ Key exchange went post-quantum on Rocky in 10.1. Signatures have not, because of
 !!! evidence "Observed: an ML-DSA-65 certificate chain works on Rocky 10.3, at a price"
     **Seen on:** Rocky 10.3 official container, x86_64, OpenSSL 3.5.9, DEFAULT policy, 2026-12-06. The certificates were made with `libcrypto` through Python `ctypes`. DER sizes: ML-DSA-65 leaf 5,566 bytes and intermediate 5,514 bytes, against 441 and 389 for P-256.
 
-    The handshake completed with signature scheme `mldsa65` and key exchange `X25519MLKEM768`, so both public-key jobs were post-quantum in that lab connection. "First flight" is ServerHello, EncryptedExtensions, Certificate, CertificateVerify and Finished added up. TCP's initial window on Linux is 10 segments, about 14 KB.
+    The handshake completed with signature scheme `mldsa65` and key exchange `X25519MLKEM768`, so both public-key jobs were post-quantum in that lab connection. curl 8.12.1 agreed: `SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ml-dsa-65`, and `Public key type ML-DSA-65 (15616/192 Bits/secBits)` for the leaf. "First flight" is ServerHello, EncryptedExtensions, Certificate, CertificateVerify and Finished added up. TCP's initial window on Linux is 10 segments, about 14 KB.
 
     **Check it yourself:** module 33's fold "For the curious: post-quantum (ML-DSA) certificates" makes an ML-DSA certificate with `openssl req -newkey mldsa65`; serve it with `openssl s_server` and run `hello-peek.py` against it.
 
@@ -859,7 +879,7 @@ A few Rocky specifics worth knowing:
 
 **What do you need to know?**
 
-<button data-goto="sclient">What a server sends</button> <button data-goto="curl">What my application sees</button> <button data-goto="peek">The exact key shares and sizes</button> <button data-goto="x509">What is in a certificate file</button> <button data-goto="scan">Everything a server accepts</button>
+<button data-goto="sclient">What a server sends</button> <button data-goto="curl">What my application sees</button> <button data-goto="x509">What is in a certificate file</button> <button data-goto="scan">Everything a server accepts</button>
 
 </div>
 
@@ -875,12 +895,6 @@ A few Rocky specifics worth knowing:
 
 </div>
 
-<div class="node" data-id="peek" markdown>
-
-**`python3 hello-peek.py HOST PORT [CAFILE]`.** The script from the core skill. Shows each key share with its size, retries and the certificate sizes, using Rocky's policy.
-
-</div>
-
 <div class="node" data-id="x509" markdown>
 
 **`openssl x509 -in cert.pem -noout -subject -issuer -dates -ext subjectAltName,keyUsage,extendedKeyUsage`.** No network needed. Lab 5 reads a certificate this way.
@@ -889,7 +903,7 @@ A few Rocky specifics worth knowing:
 
 <div class="node" data-id="scan" markdown>
 
-**A scanner such as `testssl` from EPEL.** It probes everything the server accepts, including options no Rocky client would offer. That answers "what does the server allow?", not "what will my Rocky clients negotiate?".
+**A scanner such as testssl.sh, run from another host.** It probes everything the server accepts, including options no Rocky client would offer. That answers "what does the server allow?", not "what will my Rocky clients negotiate?".
 
 </div>
 
@@ -906,7 +920,7 @@ A few Rocky specifics worth knowing:
 | 10.2 | FUTURE allows only the three hybrid groups, and therefore only TLS 1.3. |
 | 10.3 | The base policies' TLS settings match 10.2. Every group and signature entry carries `?`. OpenSSL 3.5.9 observed. |
 
-<!-- ev: crypto-policies and openssl-libs changelogs in the 10.3 image (captures/cp-changelog.txt, ossl-changelog.txt) mapped to minors by date; 10.3 row observed | our reading | rockylinux/rockylinux:10.3 container, 2026-12-06 -->
+<!-- ev: crypto-policies and openssl-libs changelogs in the 10.3 image (captures/cp-changelog.txt, ossl-changelog.txt) mapped to minors by date; 10.3 row observed | inference | rockylinux/rockylinux:10.3 container, 2026-12-06 -->
 !!! evidence "Our reading: release boundaries come from package changelog dates"
     **Seen on:** the `crypto-policies` and `openssl-libs` changelogs inside the Rocky 10.3 image, 2026-12-06. The entries are real: "openssl: send one PQ and one classic key_share; prioritize PQ groups", "FUTURE: disable non-PQ groups, keep ML-KEM only", "openssl: prefix every group and sigalg with a ?". Which minor release first shipped each one is our reading of the dates. The 10.3 row is what we observed.
 
@@ -936,20 +950,18 @@ openssl x509 -noout -issuer -dates -in /etc/pki/rsyslog/client.pem  # (2)!
 
 ### dnf works, podman pull fails
 
-**Symptom.** `dnf` installs from the internal mirror `registry.lab:5000` without complaint. `podman pull registry.lab:5000/tools/app:1.4` fails with `x509: certificate signed by unknown authority`.
+**Symptom.** `dnf` installs from the internal package mirror on `registry.lab` without complaint. `podman pull registry.lab:5000/tools/app:1.4` fails with `x509: certificate signed by unknown authority`.
 
-**Evidence.** `grep sslcacert /etc/yum.repos.d/internal.repo` shows the repository file points dnf at a private CA. `ls /etc/containers/certs.d/` shows no directory for the registry.
-
-**Reasoning.** dnf was told about the private CA in its own config. podman is a Go program with its own TLS code; it trusts the system store plus per-registry CAs, and the CA is in neither.
+**Evidence.** `grep sslcacert /etc/yum.repos.d/internal.repo` shows the repository file points dnf at a private CA. `ls /etc/containers/certs.d/` shows no directory for the registry. **Reasoning.** dnf was told about the private CA in its own config. podman is a Go program with its own TLS code; it trusts the system store plus per-registry CAs, and the CA is in neither.
 
 **Fix.** Give the CA to the container tools for this registry only:
 
 ```bash
-sudo mkdir -p /etc/containers/certs.d/registry.lab:5000  # (1)!
+sudo mkdir -p /etc/containers/certs.d/registry.lab:5000
 sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
 ```
 
-1. The directory name must include the port when the registry uses one. `registry.lab` alone would not match.
+The directory name must include the port: `registry.lab` alone would not match.
 
 **Check.** `podman pull registry.lab:5000/tools/app:1.4` succeeds. If every program should trust the CA, add it to the system store instead (module 63), which covers dnf too.
 
@@ -986,10 +998,8 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
 
         ```bash
         cd ~/tls64
-        openssl s_server -accept 4433 -cert web.crt -key web.key -www >s_server.log 2>&1 &  # (1)!
+        openssl s_server -accept 4433 -cert web.crt -key web.key -www >s_server.log 2>&1 &  # -www answers HTTP, so curl gets a reply
         ```
-
-        1. `-www` answers HTTP requests with a status page, so curl gets a reply.
 
     3. Read the handshake with `s_client`, then curl, then the probe:
 
@@ -1000,13 +1010,10 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
         ```
 
         1. Look for `Negotiated TLS1.3 group: X25519MLKEM768`, a line containing `Cipher is TLS_AES_256_GCM_SHA384`, a `Peer signature type:` line and `Verify return code: 0 (ok)`.
-        2. Captured on 10.3: `* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey`. With module 33's RSA key the last field says `rsaEncryption`.
+        2. Captured on 10.3: `* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey`. With an RSA certificate the last field says `RSASSA-PSS` (also captured).
         3. Captured on 10.3: a 1,540-byte ClientHello with `X25519MLKEM768 (1216), X25519 (32)`, and a ServerHello that chose `X25519MLKEM768` with a 1,120-byte share.
 
     **Check your work:** all three tools name `X25519MLKEM768` and `TLS_AES_256_GCM_SHA384`, and the probe shows two key shares.
-
-    ??? success "What just happened?"
-        The same handshake, three views. `s_client` shows the server's side of the story, curl the application's, and the probe the bytes. All three use Rocky's OpenSSL and therefore the DEFAULT policy, which is why they agree.
 
     **Clean up:** keep the server for Lab 2. When you finish the labs: `kill %1` (or `pkill -f 's_server -accept 4433'`), and `sudo sed -i '/web.lab.example wrong.lab.example/d' /etc/hosts`.
 
@@ -1047,9 +1054,6 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
 
     **Check your work:** port 4433 chooses `X25519MLKEM768`; port 4434 shows a `HelloRetryRequest` line asking for `secp256r1` and then a 512-byte ClientHello; port 4435 chooses `X25519` with no retry; under `NO-PQ` the ClientHello shrinks to 512 bytes with one `X25519 (32)` share.
 
-    ??? success "What just happened?"
-        The client always sends the same two guesses. Port 4435 could use the second guess, so it cost nothing. Port 4434 could use neither, so the server named the group it wanted and the client had to start the hello again. `NO-PQ` changed the guess itself, which is why the hello lost 1,028 bytes.
-
     **Clean up:** `pkill -f 's_server -accept 443[45]'` and confirm `update-crypto-policies --show` prints `DEFAULT`.
 
 !!! lab "Lab 3: The name check you have to ask for"
@@ -1086,10 +1090,7 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
         2. `--resolve` points a name at an address without touching `/etc/hosts`. Same error, for `api.lab.example`.
         3. Captured on 10.3: `certificate verify failed: Hostname mismatch, certificate is not valid for 'wrong.lab.example'.`
 
-    **Check your work:** `s_client` without `-verify_hostname` says `0 (ok)` for the wrong name; with it, and with curl and Python, the connection is refused.
-
-    ??? success "What just happened?"
-        The certificate is valid, signed by a trusted CA and in date. It is simply for a different name. Checking the name is the client's job, and `s_client` only does it when asked. Scripts that use `s_client` as a health check must pass `-verify_hostname`.
+    **Check your work:** `s_client` without `-verify_hostname` says `0 (ok)` for the wrong name; with it, and with curl and Python, the connection is refused. Health-check scripts that use `s_client` must pass `-verify_hostname`.
 
     **Clean up:** nothing new to remove.
 
@@ -1136,9 +1137,6 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
 
     **Check your work:** the second connection reports resumed or `Reused,`.
 
-    ??? success "What just happened?"
-        The server sealed the resumption secret in a ticket. The client offered it back as a PSK, and the server skipped the certificate and signature. In TLS 1.3 the resumed handshake still runs a fresh key exchange by default, so forward secrecy holds.
-
     **Clean up:** `rm -f ~/tls64/sess.pem`. A saved session is a secret: never leave one in a shared place.
 
 !!! lab "Lab 5: Read a certificate like an auditor"
@@ -1177,9 +1175,6 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
 
     **Check your work:** you can say, for `web.crt`, its names, its last valid day, whether it may be used by a server, and which CA file makes it verify.
 
-    ??? success "What just happened?"
-        Every client check can be done from files. When a handshake fails, this lab's commands, run on the server's certificate and chain files, usually find the cause faster than another connection attempt.
-
     **Clean up:** nothing to remove.
 
 !!! lab "Optional Lab 6: Decrypt your own handshake"
@@ -1188,7 +1183,7 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
     - **Status** Read-along
     - **Time** about 20 minutes
     - **Hardware** any Rocky 10 VM with `tcpdump`
-    - **Tested on** not run for this page: no packet capture in the container
+    - **Tested on** not run for this page (checked 2026-12-06): no packet capture in the container
     - **Promise** [[promise:secrecy]]
 
     **Goal:** See the encrypted TLS 1.3 handshake become readable with the session keys.
@@ -1206,24 +1201,6 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
     **Check your work:** without the key log the server's handshake shows as encrypted records; with it, Wireshark shows the Certificate and CertificateVerify.
 
     **Clean up:** `shred -u ~/tls64/keys.log; rm -f ~/tls64/hs.pcap`. A key log decrypts everything it covers.
-
-!!! lab "Optional Lab 7: Find your names in the public logs"
-
-    - **Tier** a browser
-    - **Status** Read-along
-    - **Time** about 10 minutes
-    - **Hardware** none
-    - **Tested on** not run for this page
-    - **Promise** [[promise:authenticity]]
-
-    **Goal:** See what Certificate Transparency publishes about a domain you are responsible for.
-
-    1. Open crt.sh and search for your domain with a leading `%.` to include subdomains.
-    2. List every host name that appears. Mark the ones that are not meant to be public.
-
-    **Check your work:** you can name every CA that issued for your domain this year, and you know whether any internal name leaked.
-
-    **Clean up:** nothing to remove. Move internal names to a private CA if you found any.
 
 ## Common pitfalls
 
@@ -1258,10 +1235,7 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
 | `openssl s_client -connect HOST:PORT -servername HOST -verify_hostname HOST` | Raw handshake with a real name check |
 | `openssl s_client -connect HOST:PORT -groups X25519` | Force one key exchange group |
 | `openssl s_client -connect HOST:PORT -tls1_2` | Force TLS 1.2 |
-| `openssl s_client -connect HOST:PORT -showcerts` | Print the chain exactly as the server sends it |
-| `openssl s_server -accept 4433 -cert web.crt -key web.key -www` | A throwaway TLS server for labs |
 | `curl -v --cacert ca.crt https://HOST/` | The application's view: protocol, suite, group, name check |
-| `curl --resolve NAME:PORT:ADDR https://NAME:PORT/` | Test a name against one address without DNS |
 | `curl --curves X25519 https://HOST/` | Test without the hybrid group |
 | `python3 hello-peek.py HOST PORT CAFILE` | Show key shares, retries and certificate sizes |
 | `grep ^Groups /etc/crypto-policies/back-ends/opensslcnf.config` | Which groups the policy offers, and which get a share |
@@ -1308,17 +1282,25 @@ It is protected only by the ticket, with nothing fresh, so an observer can repla
 
 <div class="card" markdown>
 
-`Verify return code: 0 (ok)` from `s_client`: what was not checked?
+Where do mTLS client certificates come from in 2026?
 
-The host name, unless you passed `-verify_hostname`.
+A private CA. Public CAs removed the `clientAuth` purpose; a server-only certificate fails with "unsuitable certificate purpose".
 
 </div>
 
 <div class="card" markdown>
 
-Where do mTLS client certificates come from in 2026?
+`openssl s_client` says `Verify return code: 0 (ok)`. Has the host name been checked?
 
-A private CA. Public CAs removed the `clientAuth` purpose; a server-only certificate fails with "unsuitable certificate purpose".
+No. `s_client` checks the name only with `-verify_hostname NAME`. curl and Python always check it.
+
+</div>
+
+<div class="card" markdown>
+
+Which parts of a Rocky 10.3 TLS connection are post-quantum by default?
+
+Only the key exchange (`X25519MLKEM768`). The certificate signatures are still classical, and AES-256-GCM and HKDF need no change.
 
 </div>
 

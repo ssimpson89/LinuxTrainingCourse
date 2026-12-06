@@ -243,7 +243,7 @@ Every consumer draws from the same generator: a salt for `passwd`, a nonce for a
 
 <div class="step" data-title="Three doors" markdown>
 
-`getrandom()`, `/dev/urandom` and `/dev/random` are three doors into the same generator. On a modern kernel, including Rocky 10's 6.12, they return the same quality of bytes. The only difference is what they do before the first seed: `getrandom()` and `/dev/random` wait, older code reading `/dev/urandom` may not.
+`getrandom()`, `/dev/urandom` and `/dev/random` are three doors into the same generator. On a modern kernel, including Rocky 10's 6.12, they return the same quality of bytes. The only difference is what they do before the first seed: `getrandom()` and `/dev/random` wait, while `/dev/urandom` may hand out bytes anyway.
 
 </div>
 
@@ -283,12 +283,12 @@ A colleague's script generates a TLS private key and reads `/dev/random` "becaus
 - `/dev/urandom` is safer, because `/dev/random` can return predictable bytes
 - Neither is safe; install `haveged` first
 
-Right. Since kernel 5.6 there is no separate blocking pool, and since 5.18 both devices read the same generator. The "runs out" idea comes from a design that Rocky 10's kernel no longer has.
+Right. Since kernel 5.6 there is no separate blocking pool, so both devices read the same generator, and 5.18 finished making them alike. The "runs out" idea comes from a design that Rocky 10's kernel no longer has.
 
 </div>
 
 ??? question "Why the old advice changed"
-    Linux 5.6 removed the separate blocking pool, so `/dev/random` now blocks only until the generator is first seeded. Linux 5.17 and 5.18 rebuilt the generator around BLAKE2s and ChaCha20 and made `/dev/random` and `/dev/urandom` the same device in all but name. Rocky 10's 6.12 kernel has all of this. Rocky 9's 5.14 kernel has much of it backported, but do not assume it matches line for line.
+    Linux 5.6 removed the separate blocking pool, so `/dev/random` now blocks only until the generator is first seeded. Linux 5.17 switched the mixing of noise to BLAKE2s, and 5.18 finished the rework around a ChaCha20-based generator, so `/dev/random` and `/dev/urandom` now behave the same in all but name. Rocky 10's 6.12 kernel has all of this. Rocky 9's 5.14 kernel has much of it backported, but do not assume it matches line for line.
 
 ??? question "Do I have to trust the CPU's random instruction?"
     The kernel mixes the CPU's random instruction (RDRAND and RDSEED on x86) and a seed from the boot loader into its state, and by default it also counts them towards being "seeded". Two boot parameters control that crediting: `random.trust_cpu=` and `random.trust_bootloader=`. Setting one to `off` means the kernel still mixes the source in but does not let it alone end the early-boot wait. Older advice mentions kernel build options for this; on Rocky 10's kernel the boot parameters are the control that matters.
@@ -374,14 +374,14 @@ hash = SHA2-256 SHA2-384 SHA2-512 SHA3-256 SHA3-384 SHA3-512 SHA2-224 SHA3-224 \
        SHAKE-256
 ```
 
-SHA-1 is not on it. In LEGACY the same line ends with `SHAKE-128 SHA1`. That is the difference that matters for SHA-1 on Rocky 10: DEFAULT refuses it for signatures, LEGACY still accepts it. HMAC is a separate line, covered in the next section.
+SHA-1 is not on it. In LEGACY the same line ends with `SHAKE-128 SHA1`, and LEGACY also sets `sha1_in_certs = 1`, so old certificates signed with SHA-1 still verify there. DEFAULT sets `sha1_in_certs = 0`. Even LEGACY does not offer SHA-1 signatures in TLS or SSH; only its DNSSEC line lists them. HMAC is a separate line, covered in the next section.
 
 ??? question "Collisions, SHA-1 and the SHAttered attack"
     In February 2017 a public team produced two different PDF files with the same SHA-1 digest. The attack was named SHAttered. It was the first practical SHA-1 collision, and it meant that a signature over a SHA-1 digest could be moved from one document to another.
 
     NIST had already disallowed SHA-1 for creating new digital signatures after 2013. In December 2022 it announced the plan to end all remaining uses of SHA-1 by 2030-12-31. Verifying old signatures was not banned in 2013, which is why you still meet SHA-1 in old archives.
 
-    MD5 fell to collisions much earlier. It is not in the `hash` line of any Rocky 10.3 policy. `rpm -Kv` still prints an `MD5 digest` line for old-format compatibility; module 47 explains why that line protects nothing.
+    MD5 fell to collisions much earlier. It is not in the main `hash` line of any Rocky 10.3 policy; only LEGACY still lists it, for old PKCS#12 and S/MIME files. `rpm -Kv` still prints an `MD5 digest` line for old-format compatibility; [module 47](47-trust-signatures-and-keys.md) shows that anyone can recompute it, so it proves nothing about origin.
 
 ### Where Rocky uses hashes and MACs
 
@@ -422,7 +422,7 @@ $ cat /proc/sys/kernel/random/entropy_avail
 
 [[promise:integrity]] [[promise:authenticity]] [[fence:in]]
 
-**Job:** a tag on every packet. With Rocky's first-choice ciphers (AES-GCM, ChaCha20-Poly1305) the tag comes from the cipher; the `MACs` list is used only with the CTR ciphers.
+**Job:** a tag on every packet. With Rocky's first-choice ciphers (AES-GCM, ChaCha20-Poly1305) the tag comes from the cipher; the `MACs` list is used only with the CTR ciphers (and, in LEGACY, the CBC ones).
 
 </div>
 
@@ -521,7 +521,7 @@ SHA-1 collisions do not break HMAC-SHA1. HMAC's security rests on the hash behav
 # SHA1 is allowed in HMAC where collision resistance does not matter.
 ```
 
-So DEFAULT still allows HMAC-SHA1 in SSH. Compliance scanners flag it all the same, and some audits want it gone. Rocky 10.3 is the first Rocky release with a policy module for exactly that: `NO-HMAC-SHA1`. Its whole content is one line, `mac = -HMAC-SHA1`.
+So DEFAULT still allows HMAC-SHA1 in SSH. Compliance scanners flag it all the same, and some audits want it gone. Rocky 10.3 is the first Rocky release with a policy module for exactly that: `NO-HMAC-SHA1`. Apart from a comment, it holds one rule, `mac = -HMAC-SHA1`.
 
 <!-- ev: crypto/captures/be/*/openssh.config, pol/modules/NO-HMAC-SHA1.pmod, m60 cap4.sh | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
 <div class="matrix" data-pick data-title="SSH MACs by policy, Rocky 10.3" markdown>
@@ -665,7 +665,7 @@ Three settings, three sets of tools:
 | Setting | File | Used by |
 |---------|------|---------|
 | `pam_unix.so yescrypt` | `/etc/pam.d/system-auth` (written by `authselect`) | `passwd` and any login-time password change through PAM |
-| `ENCRYPT_METHOD YESCRYPT` | `/etc/login.defs` | `useradd`, `chpasswd`, `newusers` and other shadow-utils tools |
+| `ENCRYPT_METHOD YESCRYPT` | `/etc/login.defs` | `chpasswd`, `chgpasswd` and `newusers`, which hash passwords themselves (`useradd` only stores a hash you give it) |
 | `crypt_style = yescrypt` | `/etc/libuser.conf` | the `libuser` tools (`luseradd`, `lpasswd`) |
 
 On a stock Rocky 10.3 system all three agree. They are separate settings, so a hardening script or a hand edit can make them disagree, and then the prefix depends on *which tool* last set the password. The worked story below is exactly that.
@@ -695,7 +695,7 @@ We timed three ways of checking one password guess on one CPU core, in a Rocky 1
     **Re-check:** `python3 /tmp/guess-rate.py` (the script in Lab 4)
 
 ??? question "yescrypt, argon2id and what OWASP says"
-    yescrypt came out of the Password Hashing Competition era (it is built on scrypt) and is now the default in several Linux distributions. **Argon2id** won that competition and is specified in RFC 9106. On Rocky, argon2id is what LUKS2 uses to turn a disk passphrase into a key, outside FIPS mode ([module 10](10-lvm-raid-and-encryption.md)). In FIPS mode LUKS uses PBKDF2 instead, because argon2id is not a FIPS-approved KDF.
+    yescrypt builds on scrypt, was a finalist in the Password Hashing Competition, and is now the default in several Linux distributions. **Argon2** won that competition and is specified in RFC 9106; **argon2id** is its recommended variant. On Rocky, argon2id is what LUKS2 uses to turn a disk passphrase into a key, outside FIPS mode ([module 10](10-lvm-raid-and-encryption.md)). In FIPS mode LUKS uses PBKDF2 instead, because argon2id is not a FIPS-approved KDF.
 
     The OWASP Password Storage Cheat Sheet ranks argon2id first, with a minimum of 19 MiB of memory, 2 iterations and 1 lane, then scrypt, then PBKDF2 for FIPS needs, and bcrypt for legacy systems. It does not list yescrypt. That is a statement about what OWASP reviewed, not a weakness in yescrypt; for `/etc/shadow` on Rocky, yescrypt is the supported choice.
 
@@ -719,12 +719,12 @@ What a quantum computer could do to a hash is speed up brute-force search with *
 
 </div>
 
-*Even with Grover's halving, every hash in Rocky's DEFAULT list stays at or above the 128-bit target line. Grover weakens a hash; it does not break it.*
+*Even with Grover's halving, every hash in the chart stays at or above the 128-bit target line. The 224-bit hashes that DEFAULT also lists would drop to 112. Grover weakens a hash; it does not break it.*
 
 Hashes are not only safe from the quantum turn, they are part of the answer:
 
-- **ML-KEM and ML-DSA are built from SHA-3 and SHAKE.** Every hybrid key exchange Rocky 10.1 and later makes by default runs SHA-3 inside it. When you see `SHAKE-256` in the policy's `hash` line, that is part of the reason.
-- **SLH-DSA is a signature made only from hashes.** Its security rests on nothing but the hash function, which is why it is the most conservative post-quantum signature. It is large and slow, so it is a backup rather than the everyday choice. We fetched `SLH-DSA-SHA2-128s` and `SLH-DSA-SHAKE-128s` by name from Rocky 10.3's OpenSSL 3.5.9 in a container, and the DEFAULT policy file lists SLH-DSA among the signature types Sequoia and RPM may verify.
+- **ML-KEM and ML-DSA are built from SHA-3 and SHAKE.** Every hybrid key exchange Rocky 10.1 and later makes by default runs SHA-3 inside it.
+- **SLH-DSA is a signature made only from hashes.** Its security rests on nothing but the hash function, which is why it is the most conservative post-quantum signature. It is large and slow, so it is a backup rather than the everyday choice. We fetched `SLH-DSA-SHA2-128s` and `SLH-DSA-SHAKE-128s` by name from Rocky 10.3's OpenSSL 3.5.9 in a container, and the DEFAULT policy file lists three SLH-DSA variants among the signature algorithms Sequoia and RPM may use.
 - **The random-number generator is unchanged.** Post-quantum keys are bigger, so they draw more random bytes, from the same key cutter.
 
 !!! version "Rocky 10.0 to 10.3: what changed for these tools"
@@ -735,7 +735,7 @@ Hashes are not only safe from the quantum turn, they are part of the answer:
     | 10.2 | No change | FUTURE allows only hybrid post-quantum key exchange |
     | 10.3 | New `NO-HMAC-SHA1` policy module; `NO-SHA1` removed | IKEv2 can use ML-KEM, as an opt-in |
 
-    Module 68 checks each line of the right column on a real system. This module's own lines were checked on Rocky 10.3 only.
+    Module 68 checks each line of the right column. This module's own lines were checked on Rocky 10.3 only.
 
 ## Worked stories
 
@@ -771,16 +771,26 @@ gpg: BAD signature from "…"
 
 **Symptom.** On a newly built Rocky 10.3 server, a new account's shadow field starts `$6$`, not `$y$`. Another account, made the same day, starts `$y$`.
 
-**Evidence.** The two settings disagree.
+**Evidence.** The two settings disagree. We reproduced this by changing only `login.defs`, as a hardening step might.
 
-```text title="Example (illustrative)"
-$ grep '^ENCRYPT_METHOD' /etc/login.defs
-ENCRYPT_METHOD SHA512
-$ grep 'password.*pam_unix' /etc/pam.d/system-auth
-password    sufficient    pam_unix.so yescrypt shadow nullok use_authtok
-```
+<!-- ev: m60r cap6.sh | observed | rockylinux/rockylinux:10.3 container, shadow-utils 4.15.0, 2026-12-06 -->
+!!! evidence "Observed: chpasswd follows login.defs, passwd follows PAM"
+    **Seen on:** a Rocky 10.3 container (`rockylinux/rockylinux:10.3`), x86_64, 2026-12-06, run as root. We set `ENCRYPT_METHOD SHA512` by hand, gave `demo6a` a password with `chpasswd` and `demo6b` one with `passwd`, and kept only the first three characters of each field.
 
-**Reasoning.** The `$6$` account was created by a provisioning script that used `chpasswd`, which reads `login.defs`. The `$y$` account set its password with `passwd`, which goes through PAM. A hardening step changed `login.defs` and left the PAM line alone. Neither hash is broken, but the system no longer has one policy.
+    ```console
+    $ grep '^ENCRYPT_METHOD' /etc/login.defs
+    ENCRYPT_METHOD SHA512
+    $ grep 'password.*pam_unix' /etc/pam.d/system-auth
+    password    sufficient                                   pam_unix.so yescrypt shadow nullok use_authtok
+    $ sudo getent shadow demo6a | cut -d: -f2 | cut -c1-3
+    $6$
+    $ sudo getent shadow demo6b | cut -d: -f2 | cut -c1-3
+    $y$
+    ```
+
+    **Check it yourself:** on a throwaway VM, repeat it with two test accounts, then put `ENCRYPT_METHOD YESCRYPT` back and delete the accounts.
+
+**Reasoning.** The `$6$` account was created by a provisioning script that used `chpasswd`, which reads `login.defs`. The `$y$` account set its password with `passwd`, which goes through PAM. On Rocky 10 both commands come from shadow-utils, yet only `passwd` uses the PAM line. A hardening step changed `login.defs` and left the PAM line alone. Neither hash is broken, but the system no longer has one policy.
 
 <!-- ev: research fundamentals open question; blueprint F60-6 | reported | secondary sources read in research, late 2026; not run -->
 !!! evidence "Reported, not confirmed: hardening profiles can set SHA-512 on Rocky 10"
@@ -788,7 +798,7 @@ password    sufficient    pam_unix.so yescrypt shadow nullok use_authtok
 
     **Check it yourself:** after applying your organisation's profile, run the two `grep` commands above and compare.
 
-**Fix.** Decide which algorithm your organisation requires, then set it in both places through the tool that owns each file: your configuration management for `login.defs`, and `authselect` (or the profile's own variables) for the PAM line, so the next `authselect` run does not undo you.
+**Fix.** Decide which algorithm your organisation requires, then set it in both places through the tool that owns each file: your configuration management for `login.defs`, and `authselect` for the PAM line. The stock `authselect` profiles on Rocky 10.3 write `yescrypt` into that line, so a different choice needs a custom profile (`authselect create-profile`); a hand edit is undone by the next `authselect` run.
 
 **Check.** Set a password for a test account with `passwd`, set another with `chpasswd`, and read the first four characters of each field. Both should show the same prefix.
 
@@ -839,7 +849,7 @@ password    sufficient    pam_unix.so yescrypt shadow nullok use_authtok
         time head -c 1000000 /dev/random | wc -c
         ```
 
-    **Check your work:** step 1 prints `256` twice. Step 2 prints 16 hex pairs, then 64 hex characters, both different every time you run them. Step 3 prints 64 hex characters on one line. Step 4 prints `1000000` with a `real` time well under a second, and running it again changes nothing in step 1.
+    **Check your work:** step 1 prints `256` twice. Step 2 prints 16 hex pairs, then 64 hex characters, both different every time you run them. Step 3 prints 64 hex characters on one line. Step 4 prints `1000000` at once, with no wait (the `real` line from `time` shows how long it took), and running step 1 again still prints `256`.
 
     ??? success "What just happened?"
         All three sources drew from the same kernel generator (OpenSSL through its own generator, seeded from the kernel). A million bytes from `/dev/random` came back at once because it is the same generator as `/dev/urandom`, and `entropy_avail` stayed at 256 because nothing was "used up".
@@ -1017,7 +1027,7 @@ password    sufficient    pam_unix.so yescrypt shadow nullok use_authtok
         python3 /tmp/guess-rate.py
         ```
 
-    **Check your work:** step 1 prints `ENCRYPT_METHOD YESCRYPT`, a `pam_unix.so yescrypt` line and `crypt_style = yescrypt`. Step 2 prints `$y$j9T`. Step 4 prints three rates. Ours were 2,760,420, 532 and 83 guesses per second; yours will differ, but the order and the rough ratios (thousands of times between the first and the last, about six between the last two) should hold. If step 1 shows `SHA512` anywhere, a hardening profile has been applied: read the second worked story.
+    **Check your work:** step 1 prints `ENCRYPT_METHOD YESCRYPT`, a `pam_unix.so yescrypt` line and `crypt_style = yescrypt`. Step 2 prints `$y$j9T`. Step 4 prints three rates. Ours were 2,760,420, 532 and 83 guesses per second; yours will differ, but the order and the rough ratios (thousands of times between the first and the last, about six between the last two) should hold. If step 1 shows `SHA512` anywhere, a hardening profile or a hand edit has changed it: read the second worked story.
 
     ??? success "What just happened?"
         `chpasswd` read `ENCRYPT_METHOD` and produced a yescrypt field with the default cost `j9T`. The script hashed the same guess three ways for two seconds each. Every guess against a yescrypt field also needs about 16 MiB of memory, which is what makes it expensive on GPUs as well as on CPUs.
@@ -1100,7 +1110,7 @@ The digests and the tag in this terminal are the values captured on Rocky 10.3; 
     SHA-1 collisions do not break HMAC-SHA1. If a scanner or a policy requires removing it, use `DEFAULT:NO-HMAC-SHA1` on Rocky 10.3, and say in the ticket that it is hygiene, not an emergency.
 
 !!! pitfall "Changing one of the two password settings"
-    `login.defs` drives `useradd` and `chpasswd`; the `pam_unix` line drives `passwd`. Change one and the prefix depends on which tool last set the password. Change both, through the tools that own them.
+    `login.defs` drives `chpasswd` and `newusers`; the `pam_unix` line drives `passwd`. Change one and the prefix depends on which tool last set the password. Change both, through the tools that own them.
 
 ## Add to your dossier
 
@@ -1127,10 +1137,10 @@ The digests and the tag in this terminal are the values captured on Rocky 10.3; 
 | `openssl dgst -sha256 -hmac KEY FILE` | HMAC-SHA256 tag of a file with a key |
 | `openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt key:SECRET -kdfopt salt:SALT -kdfopt info:LABEL HKDF` | Derive a 32-byte key with HKDF |
 | `base64 FILE` and `base64 -d FILE` | Encode and decode Base64 (no secrecy) |
-| `grep '^ENCRYPT_METHOD' /etc/login.defs` | Password hash for `useradd` and `chpasswd` |
+| `grep '^ENCRYPT_METHOD' /etc/login.defs` | Password hash for `chpasswd` and `newusers` |
 | `grep 'password.*pam_unix' /etc/pam.d/system-auth` | Password hash for `passwd` |
 | `update-crypto-policies --show` | Current system crypto policy and modules |
-| `sudo update-crypto-policies --set DEFAULT:NO-HMAC-SHA1` | Remove HMAC-SHA1 everywhere (Rocky 10.3 and later) |
+| `sudo update-crypto-policies --set DEFAULT:NO-HMAC-SHA1` | Remove HMAC-SHA1 from every library the policy reaches (Rocky 10.3 and later) |
 | `ls /usr/share/crypto-policies/policies/modules/` | List the policy modules this release ships |
 
 ## Flashcards
@@ -1197,7 +1207,7 @@ No. It is stored in the clear. Its job is to make equal passwords hash different
 
 Which two settings decide the password hash on Rocky 10?
 
-`ENCRYPT_METHOD` in `/etc/login.defs` (for `useradd`, `chpasswd`) and the `pam_unix.so` option in `/etc/pam.d/system-auth` (for `passwd`). Both say yescrypt by default.
+`ENCRYPT_METHOD` in `/etc/login.defs` (for `chpasswd`, `newusers`) and the `pam_unix.so` option in `/etc/pam.d/system-auth` (for `passwd`). Both say yescrypt by default.
 
 </div>
 
@@ -1231,8 +1241,7 @@ Turning one shared secret into many independent keys, each tied to a label. TLS 
     - The quantum turn leaves hashes, MACs and the random generator in place. Grover at most halves a hash's strength, and ML-KEM, ML-DSA and SLH-DSA are built from hashes.
 
 !!! unknown "What nobody outside the project can tell you"
-    - Which password hash your organisation's compliance profile will force. That is decided by your auditors and the profile you apply, not by Rocky. You can read the result yourself: `grep '^ENCRYPT_METHOD' /etc/login.defs` for `useradd` and `chpasswd`, and `grep 'password.*pam_unix' /etc/pam.d/system-auth` for `passwd`. If they disagree, so will your users' hashes.
-    - How this module's random-number lines look on a Rocky 6.12 kernel on bare metal or a VM. Not tested: our captures ran in a container on a newer host kernel.
+    Which password hash your organisation's compliance profile will force. That is decided by your auditors and the profile you apply, not by Rocky. You can read the result yourself: `grep '^ENCRYPT_METHOD' /etc/login.defs` for `chpasswd` and `newusers`, and `grep 'password.*pam_unix' /etc/pam.d/system-auth` for `passwd`. If they disagree, so will your users' hashes.
 
 ## Go deeper
 
@@ -1241,7 +1250,7 @@ Turning one shared secret into many independent keys, each tied to a label. TLS 
 - [RFC 2104, HMAC](https://datatracker.ietf.org/doc/html/rfc2104): the construction, and why it does not lean on collision resistance.
 - [RFC 9106, Argon2](https://datatracker.ietf.org/doc/html/rfc9106): the memory-hard function LUKS2 uses for passphrases.
 - [NIST FIPS 202, SHA-3](https://csrc.nist.gov/pubs/fips/202/final): SHA-3 and SHAKE, the hashes inside ML-KEM and ML-DSA.
-- [crypto-policies upstream](https://gitlab.com/redhat-crypto/fedora-crypto-policies): the policy and module files this module reads, including `NO-HMAC-SHA1`.
+- [crypto-policies on GitLab](https://gitlab.com/redhat-crypto/fedora-crypto-policies): the policy and module files this module reads, including `NO-HMAC-SHA1`.
 - Related modules: [03](03-users-groups-and-sudo.md) for shadow and PAM, [47](47-trust-signatures-and-keys.md) for signed checksums and `rpm -Kv`, [10](10-lvm-raid-and-encryption.md) for LUKS2, [33](33-tls-and-crypto-policies.md) for running crypto policies day to day.
 
 **Next:** [61 · Locking the data](61-symmetric-ciphers-and-aead.md)

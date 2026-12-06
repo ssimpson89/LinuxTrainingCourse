@@ -495,6 +495,59 @@ $ journalctl -u sshd | grep -i 'invalid user' | wc -l
 | `/usr/libexec/qemu-kvm -machine help` | List the machine types this QEMU build offers | [38](38-sandboxing-and-microvms.md) |
 | `firecracker --api-sock SOCK --config-file FILE` | Boot a Firecracker microVM from a JSON config | [38](38-sandboxing-and-microvms.md) |
 
+## Cryptography and post-quantum
+
+Commands from the [Locks, Keys and Proof](series-locks-keys-and-proof.md) series (modules 60 to 69). They follow the order of a check: read the policy, read what it generated for each library, then prove what a real connection used. The post-quantum names (`MLKEM`, `mlkem`, `mldsa`) appear by default on Rocky 10.1 and later. On Rocky 10.0 they appeared only with the preview package, and Rocky 9's default policy has none.
+
+| Command | What it does | Module |
+|---------|--------------|--------|
+| `update-crypto-policies --show` | The policy in force, with its subpolicies (`DEFAULT` on a fresh install) | [63](63-rockys-crypto-stack.md) |
+| `ls /usr/share/crypto-policies/policies/modules/` | The subpolicies this release ships (`NO-PQ`, `TEST-PQ`, and `NO-HMAC-SHA1` from 10.3) | [66](66-the-algorithm-catalog.md) |
+| `less /etc/crypto-policies/state/CURRENT.pol` | Every rule of the policy in force, subpolicies applied | [66](66-the-algorithm-catalog.md) |
+| `grep -e MLKEM -e MLDSA -e KEM-ECDH /etc/crypto-policies/state/CURRENT.pol` | Only the post-quantum lines of the rulebook | [68](68-post-quantum-on-rocky.md) |
+| `update-crypto-policies --check` | Do the back-end files match a fresh generation? Spots hand edits | [66](66-the-algorithm-catalog.md) |
+| `update-crypto-policies --is-applied` | Was the named policy applied? (It does not check file contents) | [66](66-the-algorithm-catalog.md) |
+| `rpm -q --changelog crypto-policies` | What changed in the rulebook, and when (newest first) | [66](66-the-algorithm-catalog.md) |
+| `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config` | TLS groups in order: hybrids first, `*` marks the groups that get a key share, `/` splits the tuples | [64](64-tls-under-the-hood.md) |
+| `grep ^SignatureAlgorithms /etc/crypto-policies/back-ends/opensslcnf.config` | TLS signature schemes in order (`mldsa44` first on 10.1 and later) | [62](62-key-exchange-kems-and-signatures.md) |
+| `grep ^Ciphersuites /etc/crypto-policies/back-ends/opensslcnf.config` | TLS 1.3 cipher suites the policy allows, in order | [61](61-symmetric-ciphers-and-aead.md) |
+| `grep -o 'mlkem[^,]*' /etc/crypto-policies/back-ends/opensshserver.config` | The hybrid SSH key exchanges sshd may use | [67](67-the-quantum-threat-and-pqc.md) |
+| `grep -e ^Ciphers -e ^MACs -e ^KexAlgorithms /etc/crypto-policies/back-ends/opensshserver.config` | The SSH server's cipher, MAC and key exchange lists | [66](66-the-algorithm-catalog.md) |
+| `cat /etc/crypto-policies/back-ends/krb5.config` | Kerberos enctypes the policy allows | [66](66-the-algorithm-catalog.md) |
+| `cat /etc/crypto-policies/back-ends/libreswan.config` | IPsec default IKE and ESP proposals (no ML-KEM in any policy on 10.3) | [69](69-house-of-locks-and-capstone.md) |
+| `rpm -V crypto-policies` | Find edited files that belong to the policy package | [66](66-the-algorithm-catalog.md) |
+| `cat /proc/sys/kernel/random/entropy_avail` | The kernel generator's counter: 256 on Rocky 10, not a gauge | [60](60-four-promises-hashes-and-randomness.md) |
+| `openssl rand -hex 32` | 32 random bytes from OpenSSL's generator, as hex | [60](60-four-promises-hashes-and-randomness.md) |
+| `openssl dgst -sha256 -hmac KEY FILE` | HMAC-SHA256 tag of a file with a key | [60](60-four-promises-hashes-and-randomness.md) |
+| `grep '^ENCRYPT_METHOD' /etc/login.defs` | Password hash for `chpasswd` and `newusers` (`passwd` follows PAM) | [60](60-four-promises-hashes-and-randomness.md) |
+| `openssl speed -seconds 1 -evp aes-256-gcm` | Measure AES-GCM throughput on this CPU | [61](61-symmetric-ciphers-and-aead.md) |
+| `openssl list -providers` | The OpenSSL providers that are loaded | [63](63-rockys-crypto-stack.md) |
+| `cat /proc/sys/crypto/fips_enabled` | FIPS mode: `1` or `0` | [63](63-rockys-crypto-stack.md) |
+| `openssl list -kem-algorithms` | KEMs in the library, including ML-KEM and the TLS hybrids | [67](67-the-quantum-threat-and-pqc.md) |
+| `openssl list -signature-algorithms` | Signature algorithms, including ML-DSA and SLH-DSA | [67](67-the-quantum-threat-and-pqc.md) |
+| `openssl genpkey -algorithm ML-DSA-65 -out k.pem` | Make an ML-DSA-65 key (also `ML-KEM-768`, `SLH-DSA-SHA2-128s`, `ED25519`) | [67](67-the-quantum-threat-and-pqc.md) |
+| `curl -sv https://HOST/ -o /dev/null` | The group a real TLS connection used: read the `SSL connection` line | [68](68-post-quantum-on-rocky.md) |
+| `openssl s_client -connect HOST:443 -servername HOST -verify_hostname HOST` | Raw TLS handshake with a real name check | [64](64-tls-under-the-hood.md) |
+| `openssl s_client -connect HOST:443 -groups X25519` | Force a classical group, to test a middlebox that breaks on the hybrid | [68](68-post-quantum-on-rocky.md) |
+| `curl --curves X25519 https://HOST/` | The same test from curl, without the hybrid group | [64](64-tls-under-the-hood.md) |
+| `openssl x509 -in CERT -noout -ocsp_uri` | Prints an OCSP URL or nothing: does stapling make sense? | [64](64-tls-under-the-hood.md) |
+| `openssl verify -CAfile ROOT -untrusted INTERMEDIATE LEAF` | Check a certificate chain offline | [64](64-tls-under-the-hood.md) |
+| `ssh -v HOST true` | The key exchange a real SSH connection used: read the `kex: algorithm:` line | [68](68-post-quantum-on-rocky.md) |
+| `ssh -Q kex` | Key exchange methods this ssh binary supports (also `-Q cipher`, `-Q mac`, `-Q key`) | [65](65-ssh-under-the-hood.md) |
+| `ssh -G HOST` | The client's effective settings for HOST, after every config file | [65](65-ssh-under-the-hood.md) |
+| `sudo sshd -T` | The server's effective settings, drop-ins included: read `kexalgorithms` | [65](65-ssh-under-the-hood.md) |
+| `ssh -o KexAlgorithms=mlkem768x25519-sha256 HOST true` | Does this server support the default SSH hybrid? | [65](65-ssh-under-the-hood.md) |
+| `ssh-keygen -lf FILE.pub` | A key's size, fingerprint and type | [65](65-ssh-under-the-hood.md) |
+| `sudo update-crypto-policies --set DEFAULT:NO-PQ` | Escape hatch: remove post-quantum from every library on this host. Record why, and never use it with `FUTURE` | [68](68-post-quantum-on-rocky.md) |
+| `group@TLS = -*MLKEM*` in a custom `.pmod` | Narrower: drop the hybrids from TLS only, so SSH keeps them | [68](68-post-quantum-on-rocky.md) |
+| `sudo update-crypto-policies --set DEFAULT` | Back to the default policy; restart services that should pick it up | [68](68-post-quantum-on-rocky.md) |
+| `sudo update-crypto-policies --set DEFAULT:NO-HMAC-SHA1` | Remove HMAC-SHA1 from every library the policy reaches (Rocky 10.3 and later) | [60](60-four-promises-hashes-and-randomness.md) |
+| `rpm -q gpg-pubkey` | Package keys rpm trusts (two on Rocky 10.3: RSA and post-quantum) | [68](68-post-quantum-on-rocky.md) |
+| `rpm -q --qf '[%{OPENPGP}\n]' PKG` | Every signature on a package, one per line | [68](68-post-quantum-on-rocky.md) |
+| `sudo cryptsetup luksDump DEVICE` | Disk encryption: cipher, key size, keyslots, PBKDF and tokens | [69](69-house-of-locks-and-capstone.md) |
+| `delv NAME` | Validate one DNSSEC answer yourself (`bind-utils`) | [69](69-house-of-locks-and-capstone.md) |
+| `sudo wg show` | WireGuard peers, and whether each has a preshared key | [69](69-house-of-locks-and-capstone.md) |
+
 ## How Rocky gets built
 
 Commands from the "How Rocky Gets Built" series, [start here](series-how-rocky-gets-built.md). Most are read-only and work against Rocky's public services.

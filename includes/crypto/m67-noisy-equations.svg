@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 300" role="img" aria-labelledby="m67-noisy-equations-title m67-noisy-equations-desc">
+<title id="m67-noisy-equations-title">Noisy equations: school algebra with a small error added</title>
+<desc id="m67-noisy-equations-desc">Three equations in three unknowns a, b and c. Step 1: with exact answers 13, 12 and 13, elimination solves them at once: a is 1, b is 2, c is 3. Step 2: each answer gets a small error, so the answers read 14, 11 and 13, and elimination now gives a wrong answer. Step 3: bars for the number of guesses grow from short with 3 unknowns to off the edge with 768 unknowns. Step 4: the noisy equations are published as the public key, outlined; the unknowns a, b and c are the private key, filled.</desc>
+<g class="muted">
+<text x="12" y="18">equations</text>
+<text x="168" y="18">exact</text>
+<text x="244" y="18">noisy</text>
+</g>
+<g class="ink">
+<text x="12" y="44">2a + 1b + 3c</text>
+<text x="12" y="68">1a + 4b + 1c</text>
+<text x="12" y="92">3a + 2b + 2c</text>
+</g>
+<g class="ink" data-show="1-" data-hl="1">
+<text x="168" y="44">= 13</text>
+<text x="168" y="68">= 12</text>
+<text x="168" y="92">= 13</text>
+</g>
+<g class="q-ok" data-show="1" data-hl="1">
+<path d="M14 114l6 6 12-14"/>
+<text x="40" y="120">solved: a=1, b=2, c=3</text>
+</g>
+<g class="accent" data-show="2-" data-hl="2">
+<text x="244" y="44">≈ 14</text>
+<text x="244" y="68">≈ 11</text>
+<text x="244" y="92">≈ 13</text>
+<path d="M16 136l12 12M28 136l-12 12"/>
+<text x="40" y="148">elimination: wrong answer</text>
+</g>
+<g class="ink" data-show="3-" data-hl="3">
+<text x="12" y="190">3 unknowns</text>
+<rect x="130" y="180" width="8" height="12"/>
+<text x="12" y="210">4 unknowns</text>
+<rect x="130" y="200" width="40" height="12"/>
+<text x="12" y="230">768 unknowns</text>
+<rect x="130" y="220" width="200" height="12"/>
+<path d="M336 226h4M346 226h4"/>
+<text class="muted" x="130" y="172">guesses</text>
+</g>
+<g class="p-agreement" data-show="4" data-hl="4">
+<rect x="12" y="254" width="18" height="14" rx="2"/>
+<path d="M15 254v-5a6 6 0 0 1 12 0"/>
+<text x="40" y="266">public key: the noisy equations</text>
+<circle class="solid" cx="20" cy="286" r="6"/>
+<path class="solid" d="M24 284h10v4h-10z"/>
+<text x="40" y="292">private key: a, b, c</text>
+</g>
+</svg>

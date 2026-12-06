@@ -123,6 +123,8 @@ If you remember one picture, make it the padlock: the cipher was the same on bot
 | **ECB** | Electronic codebook: each block encrypted alone. Leaks patterns. Never use it for data. |
 | **CBC** | Cipher block chaining: each block mixed with the one before. Secrecy only. |
 | **CTR** | Counter mode: AES turns a counter into a keystream. Secrecy only. |
+| **GCM** | Galois/Counter Mode: CTR for secrecy plus a fast tag. An AEAD mode. |
+| **Poly1305** | The tag that pairs with ChaCha20 to make the AEAD cipher ChaCha20-Poly1305. |
 | **IV** | Initialisation vector: the public starting value a mode needs. |
 | **Nonce** | "Number used once": an IV that must never repeat under the same key. Not secret. |
 | **Tag** | A short check value (16 bytes here) computed over the ciphertext. |
@@ -565,7 +567,7 @@ You never pick the bulk cipher by hand on a stock Rocky server. The crypto polic
 | AES-128-CCM | Allowed, TLS 1.3 suite | Allowed, TLS 1.3 suite | Off | Allowed, TLS 1.3 suite |
 | AES-CTR in SSH | Allowed, 256 and 128 | Allowed, 256 and 128 | Allowed, 256 only | Allowed, 256 and 128 |
 | AES-CBC in TLS 1.2 | Allowed, 26 suites | Allowed, 22 suites | Off | Off |
-| AES-CBC in SSH | Allowed, listed last | Off | Off | Off |
+| AES-CBC in SSH | Allowed, each after its CTR twin | Off | Off | Off |
 
 <div class="matrix__src" markdown>
 
@@ -575,13 +577,13 @@ You never pick the bulk cipher by hand on a stock Rocky server. The crypto polic
 - **AES-128-CCM**: `TLS_AES_128_CCM_SHA256` in `Ciphersuites`; SSH has no CCM cipher. Re-check: `grep ^Ciphersuites /etc/crypto-policies/back-ends/opensslcnf.config`
 - **AES-CTR in SSH**: `aes256-ctr` and `aes128-ctr` in `openssh.config`; FUTURE lists `aes256-ctr` only. Re-check: `grep ^Ciphers /etc/crypto-policies/back-ends/openssh.config`
 - **AES-CBC in TLS 1.2**: count of non-AEAD suites from Python's `get_ciphers()`, all AES-CBC; FUTURE allows only TLS 1.3, and FIPS's `CipherString` contains `-CBC`. Re-check: `python3 -c 'import ssl; cs = ssl.create_default_context().get_ciphers(); print(sum(c["aead"] for c in cs), "AEAD of", len(cs))'`
-- **AES-CBC in SSH**: only LEGACY's `Ciphers` line contains `aes256-cbc` and `aes128-cbc`, after the CTR ciphers. The policy source says CBC in SSH is "considered vulnerable to plaintext recovery attacks". Re-check: `grep ^Ciphers /etc/crypto-policies/back-ends/openssh.config`
+- **AES-CBC in SSH**: only LEGACY's `Ciphers` line contains them: `aes256-cbc` right after `aes256-ctr`, and `aes128-cbc` last, after `aes128-ctr`. The policy source says CBC in SSH is "considered vulnerable to plaintext recovery attacks". Re-check: `grep ^Ciphers /etc/crypto-policies/back-ends/openssh.config`
 
 </div>
 
 </div>
 
-Read the table by columns. Every policy leads with AES-256-GCM. FUTURE keeps only 256-bit ciphers. FIPS drops ChaCha20, because Rocky's FIPS provider does not contain it. DEFAULT keeps some TLS 1.2 CBC suites for old clients, behind every AEAD suite.
+Read the table by columns. Every policy leads with AES-256-GCM. FUTURE keeps only 256-bit ciphers. FIPS drops ChaCha20, because Rocky's FIPS provider does not contain it. DEFAULT keeps some TLS 1.2 CBC suites for old clients. They come after the TLS 1.3 suites and the ECDHE AEAD suites, so a modern client never lands on them.
 
 <!-- ev: crypto-policies 20260811 back-ends and policy sources in the 10.3 image | observed | rockylinux/rockylinux:10.3 container, 2026-12-06 -->
 !!! freshness "As of 2026-12-06 on Rocky 10.3"
@@ -667,7 +669,7 @@ The same two ciphers turn up behind almost every lock on the machine. Most follo
 The grid shows five places one Rocky host uses a symmetric cipher. Four of them read their list from the crypto policy. LUKS2 stores its cipher in the volume header when the volume is created, and a policy change never touches it.
 
 !!! version "Rocky 10.0 to 10.3"
-    The post-quantum steps in Rocky 10 were about how keys are agreed and which MACs are allowed: 10.0 shipped post-quantum as a preview only, 10.1 turned hybrid key exchange on by default, 10.2 made FUTURE accept only hybrid key exchange, and 10.3 added the `NO-HMAC-SHA1` subpolicy. None of them is a bulk-cipher change. The cipher lists in this module were read on 10.3 only; on an older 10.x box, run the same `grep` commands rather than assume they match.
+    The post-quantum steps in Rocky 10 were about how keys are agreed and which MACs are allowed: 10.0 shipped post-quantum as a preview only, 10.1 turned hybrid key exchange on by default, 10.2 made FUTURE accept only hybrid key exchange, and 10.3 added the `NO-HMAC-SHA1` subpolicy. None of those headline steps was about bulk ciphers. The cipher lists in this module were read on 10.3 only; on an older 10.x box, run the same `grep` commands rather than assume they match.
 
 <div class="terminal-sim" data-title="Read your policy's cipher lists" markdown>
 
@@ -904,7 +906,7 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
 
 **Reasoning.** The hypervisor gives each VM a virtual CPU model. The slow VM was created from an old template with a named model that hides AES-NI. AES is still correct, just done in software.
 
-**Fix.** Give the VM the host's CPU model (`host-passthrough` or `host-model` in libvirt, "host" in most other platforms), then shut it down fully and start it again.
+**Fix.** Give the VM the host's CPU model (`host-passthrough` or `host-model` in libvirt; other platforms have a similar setting), then shut it down fully and start it again.
 
 **Check.** `aes` now appears in `/proc/cpuinfo`, and `cryptsetup benchmark` shows `aes-xts` in line with the twin.
 
@@ -937,21 +939,22 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         wc -c four.txt
         ```
 
+        1. `%.0s` prints nothing but uses up one argument, so the text repeats once per argument: 64 bytes.
+
     2. Encrypt it with AES-128 in ECB mode and dump the bytes 16 per line:
 
         ```bash
-        K=000102030405060708090a0b0c0d0e0f  # (2)!
+        K=000102030405060708090a0b0c0d0e0f  # (1)!
         openssl enc -aes-128-ecb -K $K -nopad -in four.txt | od -An -tx1 -w16
         ```
+
+        1. A fixed, public lab key so your bytes match the page. Never use a key like this for real data.
 
     3. Now in CTR mode with an all-zero IV:
 
         ```bash
         openssl enc -aes-128-ctr -K $K -iv 00000000000000000000000000000000 -in four.txt | od -An -tx1 -w16
         ```
-
-    1. `%.0s` prints nothing but uses up one argument, so the text repeats once per argument: 64 bytes.
-    2. A fixed, public lab key so your bytes match the page. Never use a key like this for real data.
 
     **Check your work:** step 1 prints `64 four.txt`. Step 2 prints one line starting ` 76 1a b9 8c` and then a single `*`, which is `od` saying the same line repeats. Step 3 prints four different lines, the first starting ` 9f e4 77 7b`. Those are the bytes in the hex grid above.
 
@@ -1001,13 +1004,18 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         openssl enc -aes-256-ctr -K "$K" -iv "$IV" -in p2.txt -out c2.bin
         ```
 
+        1. A real random 256-bit key. The attack works anyway.
+
     4. Attack without the key:
 
         ```bash
-        python3 xor.py c1.bin c2.bin > x.bin  # (2)!
+        python3 xor.py c1.bin c2.bin > x.bin  # (1)!
         od -An -tx1 x.bin
-        python3 xor.py x.bin p1.txt; echo  # (3)!
+        python3 xor.py x.bin p1.txt; echo  # (2)!
         ```
+
+        1. C1 XOR C2. The keystream cancels, leaving P1 XOR P2.
+        2. XOR in the message you know. What is left is the other one.
 
     5. Repeat with a fresh IV for message 2 and try the same attack:
 
@@ -1016,10 +1024,6 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         python3 xor.py c1.bin c3.bin > y.bin
         python3 xor.py y.bin p1.txt | od -An -c
         ```
-
-    1. A real random 256-bit key. The attack works anyway.
-    2. C1 XOR C2. The keystream cancels, leaving P1 XOR P2.
-    3. XOR in the message you know. What is left is the other one.
 
     **Check your work:** step 4 prints the same two lines of hex as the bench above (` 19 0d 00 54 …`), whatever key you got, and then `The vault code is 4-8-1-5-1-6.` Step 5 prints unreadable bytes.
 
@@ -1046,6 +1050,8 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         openssl speed -seconds 1 sha256
         ```
 
+        1. `-evp` is required for AES-GCM. Without it, `openssl speed` does not recognise `aes-256-gcm`.
+
     2. Ask the CPU for its AES-related flags:
 
         ```bash
@@ -1057,8 +1063,6 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         ```bash
         /lib64/ld-linux-x86-64.so.2 --help | grep x86-64-v
         ```
-
-    1. `-evp` is required for AES-GCM. Without it, `openssl speed` does not recognise `aes-256-gcm`.
 
     **Check your work:** in step 1, each command ends with a table headed by block sizes from `16 bytes` to `16384 bytes`, with figures in thousands of bytes per second. Compare the `16384 bytes` column: AES-256-GCM should be several times faster than SHA-256 if your CPU has AES-NI. Step 2 should list `aes` and `pclmulqdq`. If it does not, note that, and read the slow-VM story. Step 3 shows `x86-64-v3 (supported, searched)` on every machine that runs Rocky 10.
 
@@ -1110,7 +1114,7 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
     ??? success "What just happened?"
         `luksFormat` made a random volume key, wrapped it in keyslot 0 with a key derived from your passphrase by argon2id, and recorded `aes-xts-plain64` in the header. Nothing in the dump mentions a tag, because XTS has none.
 
-    **Clean up:** keep `disk.img` for module 69, which reuses it. If you will not do module 69: `sudo losetup -d "$LOOP"; rm ~/m61/disk.img`.
+    **Clean up:** detach the loop device with `sudo losetup -d "$LOOP"`. Keep `disk.img` for module 69, which attaches it again. If you will not do module 69, also run `rm ~/m61/disk.img`.
 
 !!! lab "Lab 5: The refused shortcut"
 
@@ -1140,6 +1144,8 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         gpg --symmetric --cipher-algo AES256 --output notes.gpg notes.txt  # (1)!
         ```
 
+        1. GnuPG picks the salt, the IV or nonce, and the integrity protection for you, and stores them in the file.
+
     3. Look at the packet that holds the data (enter the passphrase if asked):
 
         ```bash
@@ -1153,8 +1159,6 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         printf '\x00' | dd of=bad.gpg bs=1 seek=$(( $(stat -c %s bad.gpg) - 5 )) conv=notrunc 2>/dev/null
         gpg --decrypt bad.gpg
         ```
-
-    1. GnuPG picks the salt, the IV or nonce, and the integrity protection for you, and stores them in the file.
 
     **Check your work:** step 1 prints an error that mentions AEAD and a non-zero exit status, and `notes.enc` is missing or empty. Copy the exact error line into your dossier. In step 3, the data packet line reads either `:aead encrypted packet:` or `:encrypted data packet:` followed by an `mdc_method` line. Both mean the file carries a tamper check. Step 4 ends with an error about the message's integrity (the wording depends on the packet type) and a non-zero exit status; check it with `echo $?`. Treat any text printed before that error as untrusted, because that is exactly what the error says. If the byte you hit already was `00`, pick `seek` one lower and repeat.
 
@@ -1272,7 +1276,7 @@ How many times more work is AES-256 than AES-128 to brute-force?
     - ECB leaks patterns because equal blocks give equal output. Rocky's policies never offer it for data.
     - Never reuse a nonce with the same key: the keystream cancels, and with GCM tags can be forged too. TLS 1.3 and SSH derive nonces from counters, so admins never manage them.
     - AEAD names contain GCM, CCM, OCB or POLY1305. Anything else needs a separate MAC or has no tamper check at all.
-    - Every Rocky 10.3 policy puts AES-256-GCM first. FUTURE allows only 256-bit ciphers as quantum preparation, FIPS drops ChaCha20, and DEFAULT still allows some TLS 1.2 CBC suites behind the AEAD ones.
+    - Every Rocky 10.3 policy puts AES-256-GCM first. FUTURE allows only 256-bit ciphers as quantum preparation, FIPS drops ChaCha20, and DEFAULT still allows some TLS 1.2 CBC suites after the preferred AEAD ones.
     - LUKS2's `aes-xts-plain64` protects a stolen disk, not a tampered one. It ignores crypto-policies.
     - Compare strength in bits of security. AES-128, X25519 and RSA-3072 are all about 128 bits. Quantum computers weaken AES only a little; AES-256 keeps a wide margin.
     - Speed comes from AES-NI, which no x86-64 level guarantees. Check `/proc/cpuinfo`.

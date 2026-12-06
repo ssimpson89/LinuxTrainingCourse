@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 252" role="img" aria-labelledby="m69-readiness-loop-title m69-readiness-loop-desc">
+<title id="m69-readiness-loop-title">Readiness is a loop, not a report</title>
+<desc id="m69-readiness-loop-desc">Five boxes in a ring, joined by arrows going clockwise: inventory, evidence, classify, fix scoped, and re-check. In the middle sits one document, readiness.md, which every step writes to. The arrow from re-check leads back to inventory, so the work starts again at the next release or the next new peer.</desc>
+<g class="ink" data-show="1-" data-hl="1">
+<rect x="128" y="8" width="104" height="28" rx="4"/>
+<text x="180" y="27" text-anchor="middle">Inventory</text>
+</g>
+<g class="ink" data-show="2-" data-hl="2">
+<rect x="246" y="74" width="104" height="28" rx="4"/>
+<text x="298" y="93" text-anchor="middle">Evidence</text>
+</g>
+<g class="ink" data-show="3-" data-hl="3">
+<rect x="204" y="188" width="104" height="28" rx="4"/>
+<text x="256" y="207" text-anchor="middle">Classify</text>
+</g>
+<g class="ink" data-show="4-" data-hl="4">
+<rect x="52" y="188" width="104" height="28" rx="4"/>
+<text x="104" y="207" text-anchor="middle">Fix, scoped</text>
+</g>
+<g class="ink" data-show="5-" data-hl="5">
+<rect x="10" y="74" width="104" height="28" rx="4"/>
+<text x="62" y="93" text-anchor="middle">Re-check</text>
+</g>
+<g class="muted">
+<path class="draw" data-show="2-" pathLength="1" d="M232 26Q290 34 298 70"/>
+<path data-show="2-" d="M292 64l6 8 4-9"/>
+<path class="draw" data-show="3-" pathLength="1" d="M298 104Q296 160 268 184"/>
+<path data-show="3-" d="M266 176l0 10 9-3"/>
+<path class="draw" data-show="4-" pathLength="1" d="M202 202H160"/>
+<path data-show="4-" d="M166 197l-7 5 7 5"/>
+<path class="draw" data-show="5-" pathLength="1" d="M92 186Q64 150 62 106"/>
+<path data-show="5-" d="M57 112l5-8 5 8"/>
+<path class="draw" data-show="5-" pathLength="1" d="M62 72Q70 34 126 26"/>
+<path data-show="5-" d="M118 21l8 5-8 5"/>
+</g>
+<g class="accent">
+<path d="M160 98h32l10 10v42h-42Z"/>
+<path d="M192 98v10h10"/>
+<path d="M168 120h26M168 130h26M168 140h18"/>
+<text x="180" y="172" text-anchor="middle">readiness.md</text>
+</g>
+</svg>

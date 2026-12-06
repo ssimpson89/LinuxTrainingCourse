@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 290" role="img" aria-labelledby="m62-three-jobs-title m62-three-jobs-desc">
 <title id="m62-three-jobs-title">Three public-key jobs</title>
-<desc id="m62-three-jobs-desc">Three rows, client on the left, server on the right, a dashed public wire between them. Row 1, exchange: each side sends an outlined public share across the wire, and each ends with the same filled secret. Row 2, KEM: the server sends an outlined open padlock, the client seals a fresh filled secret into a hatched box and sends the box back, and the server ends with the same filled secret. Row 3, signature: a filled private key puts an outlined seal on a document, the document and seal cross the wire, and an outlined public key checks the seal with a tick.</desc>
+<desc id="m62-three-jobs-desc">Three rows, client on the left, server on the right, a dashed public wire between them. Row 1, exchange: each side sends an outlined public share across the wire, and each ends with the same filled secret. Row 2, KEM: the client sends an outlined open padlock, the server seals a fresh filled secret into a hatched box and sends the box back, and the client ends with the same filled secret. Row 3, signature: a filled private key puts an outlined seal on a document, the document and seal cross the wire, and an outlined public key checks the seal with a tick.</desc>
 <defs>
 <pattern id="m62-three-jobs-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
 <line class="p-agreement" x1="0" y1="0" x2="0" y2="6"/>
@@ -22,13 +22,13 @@
 <text class="muted" x="176" y="78">the same secret</text>
 </g>
 <g class="p-agreement">
-<rect x="132" y="124" width="24" height="18" rx="3"/>
-<path d="M136 124v-8a8 8 0 0 1 16 0v-3"/>
-<path d="M126 132H44M50 128l-6 4 6 4"/>
-<rect class="solid" x="16" y="122" width="16" height="12" rx="2"/>
-<rect class="hatch" x="12" y="150" width="36" height="20" rx="3" fill="url(#m62-three-jobs-hatch)"/>
-<path d="M52 160H124M118 156l6 4-6 4"/>
-<rect class="solid" x="136" y="176" width="16" height="12" rx="2"/>
+<rect x="12" y="124" width="24" height="18" rx="3"/>
+<path d="M32 124v-8a8 8 0 0 0-16 0v-3"/>
+<path d="M42 132H124M118 128l6 4-6 4"/>
+<rect class="solid" x="136" y="122" width="16" height="12" rx="2"/>
+<rect class="hatch" x="120" y="150" width="36" height="20" rx="3" fill="url(#m62-three-jobs-hatch)"/>
+<path d="M116 160H44M50 156l-6 4 6 4"/>
+<rect class="solid" x="16" y="176" width="16" height="12" rx="2"/>
 <text x="176" y="134">KEM</text>
 <text class="muted" x="176" y="152">seal a fresh secret</text>
 <text class="muted" x="176" y="168">in their open padlock</text>

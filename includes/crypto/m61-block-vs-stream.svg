@@ -25,7 +25,7 @@
 <path d="M238 49h8M242 45l4 4-4 4"/>
 <path d="M298 64v14M294 72l4 6 4-6"/>
 <circle cx="300" cy="105" r="8"/>
-<path d="M300 99v12M294 105h12"/>
+<path d="M300 99v12M294 105h12M300 92v5M300 113v5"/>
 <rect x="196" y="118" width="150" height="24" rx="3"/>
 <text x="210" y="135">your message</text>
 <path d="M271 142v12M267 148l4 6 4-6"/>
@@ -44,7 +44,7 @@
 <g class="muted">
 <text x="10" y="138">key</text>
 <text x="196" y="110">keystream</text>
-<text x="190" y="78">key</text>
-<text x="216" y="78">nonce</text>
+<text x="190" y="74">key</text>
+<text x="216" y="74">nonce</text>
 </g>
 </svg>

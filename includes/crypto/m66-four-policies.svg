@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" role="img" aria-labelledby="m66-four-policies-title m66-four-policies-desc">
+<title id="m66-four-policies-title">Three policies on one ruler, FIPS beside it</title>
+<desc id="m66-four-policies-desc">A ruler runs from looser on the left to stricter on the right. LEGACY sits on the left, DEFAULT in the middle, highlighted as the shipped choice, and FUTURE on the right. Below DEFAULT, joined by a dashed line, is a separate box for FIPS: a different list of approved algorithms, not a point further along the ruler. Every one of the four carries two small padlocks, meaning hybrid post-quantum key exchange is on.</desc>
+<g class="muted">
+<text x="12" y="20">looser</text>
+<text x="348" y="20" text-anchor="end">stricter</text>
+</g>
+<g class="ink">
+<path d="M12 50H344M336 45l8 5-8 5"/>
+<circle cx="60" cy="50" r="7"/>
+<circle cx="300" cy="50" r="7"/>
+<text x="60" y="84" text-anchor="middle">LEGACY</text>
+<text x="300" y="84" text-anchor="middle">FUTURE</text>
+</g>
+<g class="accent">
+<circle cx="180" cy="50" r="9"/>
+<circle class="solid" cx="180" cy="50" r="4"/>
+<text x="180" y="84" text-anchor="middle">DEFAULT</text>
+<text class="muted" x="180" y="34" text-anchor="middle">shipped</text>
+</g>
+<path class="wire" d="M180 116V146"/>
+<g class="ink">
+<rect x="70" y="146" width="220" height="62" rx="6"/>
+<text x="180" y="168" text-anchor="middle">FIPS</text>
+<text class="muted" x="180" y="186" text-anchor="middle">a different list:</text>
+<text class="muted" x="180" y="202" text-anchor="middle">approved, not stricter</text>
+</g>
+<g class="q-ok">
+<rect x="45" y="94" width="12" height="10" rx="2"/>
+<path d="M48 94v-4a3 3 0 0 1 6 0v4"/>
+<rect x="63" y="94" width="12" height="10" rx="2"/>
+<path d="M66 94v-4a3 3 0 0 1 6 0v4"/>
+<rect x="165" y="94" width="12" height="10" rx="2"/>
+<path d="M168 94v-4a3 3 0 0 1 6 0v4"/>
+<rect x="183" y="94" width="12" height="10" rx="2"/>
+<path d="M186 94v-4a3 3 0 0 1 6 0v4"/>
+<rect x="285" y="94" width="12" height="10" rx="2"/>
+<path d="M288 94v-4a3 3 0 0 1 6 0v4"/>
+<rect x="303" y="94" width="12" height="10" rx="2"/>
+<path d="M306 94v-4a3 3 0 0 1 6 0v4"/>
+<rect x="300" y="168" width="12" height="10" rx="2"/>
+<path d="M303 168v-4a3 3 0 0 1 6 0v4"/>
+<rect x="318" y="168" width="12" height="10" rx="2"/>
+<path d="M321 168v-4a3 3 0 0 1 6 0v4"/>
+</g>
+<text class="muted" x="12" y="234">two padlocks: hybrid key exchange on</text>
+</svg>

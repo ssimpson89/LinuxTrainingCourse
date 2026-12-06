@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 312" role="img" aria-labelledby="m69-fence-doors-title m69-fence-doors-desc">
+<title id="m69-fence-doors-title">Which doors the policy fence reaches</title>
+<desc id="m69-fence-doors-desc">At the top, the rulebook, with an arrow into a fenced yard. Inside the fence, six doors follow crypto-policies: TLS, SSH, packages, Kerberos, DNSSEC and IPsec. Below the fence, seven doors drawn with dashed outlines ignore it: disk, passwords, boot, IMA, TPM, WireGuard and keyrings. At the bottom, a note says that a policy change never re-hashes, re-encrypts or re-signs data that already exists.</desc>
+<g class="accent">
+<rect x="110" y="4" width="140" height="30" rx="4"/>
+<text x="180" y="24" text-anchor="middle">rulebook</text>
+<path d="M180 34v14M176 42l4 6 4-6"/>
+</g>
+<g class="ink">
+<path d="M6 54h348v120H6Z"/>
+<path d="M18 48v12M47 48v12M76 48v12M105 48v12M134 48v12M226 48v12M255 48v12M284 48v12M313 48v12M342 48v12"/>
+<text class="muted" x="16" y="76">follows crypto-policies</text>
+<rect x="16" y="88" width="104" height="26" rx="3"/>
+<text x="68" y="106" text-anchor="middle">TLS</text>
+<rect x="128" y="88" width="104" height="26" rx="3"/>
+<text x="180" y="106" text-anchor="middle">SSH</text>
+<rect x="240" y="88" width="104" height="26" rx="3"/>
+<text x="292" y="106" text-anchor="middle">Packages</text>
+<rect x="16" y="126" width="104" height="26" rx="3"/>
+<text x="68" y="144" text-anchor="middle">Kerberos</text>
+<rect x="128" y="126" width="104" height="26" rx="3"/>
+<text x="180" y="144" text-anchor="middle">DNSSEC</text>
+<rect x="240" y="126" width="104" height="26" rx="3"/>
+<text x="292" y="144" text-anchor="middle">IPsec</text>
+</g>
+<g class="wire">
+<text x="16" y="198">ignores it</text>
+<rect x="6" y="208" width="82" height="26" rx="3"/>
+<rect x="94" y="208" width="82" height="26" rx="3"/>
+<rect x="182" y="208" width="82" height="26" rx="3"/>
+<rect x="270" y="208" width="84" height="26" rx="3"/>
+<rect x="50" y="242" width="82" height="26" rx="3"/>
+<rect x="138" y="242" width="84" height="26" rx="3"/>
+<rect x="228" y="242" width="82" height="26" rx="3"/>
+</g>
+<g class="ink">
+<text x="47" y="226" text-anchor="middle">Disk</text>
+<text x="135" y="226" text-anchor="middle">Passwords</text>
+<text x="223" y="226" text-anchor="middle">Boot</text>
+<text x="312" y="226" text-anchor="middle">IMA</text>
+<text x="91" y="260" text-anchor="middle">TPM</text>
+<text x="180" y="260" text-anchor="middle">WireGuard</text>
+<text x="269" y="260" text-anchor="middle">Keyrings</text>
+</g>
+<g class="muted">
+<text x="180" y="290" text-anchor="middle">a policy change never re-hashes,</text>
+<text x="180" y="306" text-anchor="middle">re-encrypts or re-signs old data</text>
+</g>
+</svg>

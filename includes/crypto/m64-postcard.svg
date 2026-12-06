@@ -9,7 +9,7 @@
 <path class="wire" d="M176 26v164"/>
 </g>
 <g class="ink" data-show="1-" data-hl="1">
-<path d="M26 60h296M314 55l8 5-8 5"/>
+<path d="M26 80h296M314 75l8 5-8 5"/>
 <rect x="44" y="48" width="104" height="24" rx="3"/>
 <text x="52" y="65">buy 1 coffee</text>
 </g>
@@ -19,10 +19,10 @@
 <text x="200" y="101">keeps a copy</text>
 </g>
 <g class="ink" data-show="3-" data-hl="3">
-<path d="M176 140h146M314 135l8 5-8 5"/>
+<path d="M176 160h146M314 155l8 5-8 5"/>
 <rect x="196" y="128" width="104" height="24" rx="3"/>
 <text x="204" y="145">buy 1 coffee</text>
-<text x="210" y="180">served: 2 coffees</text>
+<text x="210" y="184">served: 2 coffees</text>
 </g>
 <text class="muted" x="6" y="226" data-show="4-" data-hl="4">After the handshake, a replay fails.</text>
 </svg>

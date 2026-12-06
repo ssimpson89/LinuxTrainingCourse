@@ -19,15 +19,15 @@
 <circle cx="335" cy="138" r="5"/>
 <path d="M150 150L206 212M198 208l8 4-2-8"/>
 <path d="M210 150L154 212M156 204l-2 8 8-4"/>
-<rect x="8" y="214" width="140" height="34" rx="4"/>
-<rect x="212" y="214" width="140" height="34" rx="4"/>
+<rect x="4" y="214" width="150" height="34" rx="4"/>
+<rect x="206" y="214" width="150" height="34" rx="4"/>
 </g>
 <g class="ink">
 <text x="18" y="120">you</text>
 <text x="18" y="142">user cert</text>
 <text x="222" y="120">server</text>
 <text x="222" y="142">host cert</text>
-<text x="16" y="236">@cert-authority</text>
-<text x="218" y="236">TrustedUserCAKeys</text>
+<text x="14" y="236">@cert-authority</text>
+<text x="214" y="236">TrustedUserCAKeys</text>
 </g>
 </svg>

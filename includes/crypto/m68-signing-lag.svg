@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" role="img" aria-labelledby="m68-signing-lag-title m68-signing-lag-desc">
+<title id="m68-signing-lag-title">The verifier is ready, the signer has not started</title>
+<desc id="m68-signing-lag-desc">On the left, the Rocky 10 key file holds two certificates: an RSA key in the old version 4 format and an ML-DSA-87 plus Ed448 key in the new version 6 format. An arrow leads to the RPM keyring, where both are imported, marked with a tick and the words verify side ready. On the right, a package carries one stamp, an RSA signature. Beside it a dashed empty stamp marked with an hourglass reads PQ signature: not yet.</desc>
+<g class="ink">
+<path d="M8 20h120l16 16v116H8z"/>
+<path d="M128 20v16h16"/>
+<text x="16" y="40">key file</text>
+</g>
+<g class="p-authenticity">
+<rect x="16" y="52" width="120" height="40" rx="3"/>
+<text x="24" y="70">RSA</text>
+<text class="muted" x="24" y="86">v4 format</text>
+<rect x="16" y="100" width="120" height="44" rx="3"/>
+<text x="24" y="118">ML-DSA-87</text>
+<text class="muted" x="24" y="136">+ Ed448, v6</text>
+</g>
+<path class="ink" d="M144 96h26M164 90l6 6-6 6"/>
+<g class="ink">
+<rect x="176" y="70" width="88" height="52" rx="4"/>
+<text x="220" y="92" text-anchor="middle">RPM</text>
+<text x="220" y="110" text-anchor="middle">keyring</text>
+</g>
+<g class="q-ok">
+<path d="M184 140l5 6 10-12"/>
+<text x="204" y="148">verify side ready</text>
+</g>
+<text class="muted" x="8" y="182">a package today</text>
+<g class="ink">
+<rect x="8" y="190" width="120" height="50" rx="4"/>
+<text x="20" y="220">package</text>
+</g>
+<g class="p-authenticity">
+<circle cx="164" cy="215" r="20"/>
+<text x="164" y="220" text-anchor="middle">RSA</text>
+</g>
+<g class="wire">
+<circle cx="232" cy="215" r="20"/>
+</g>
+<g class="muted">
+<path d="M226 205h12l-12 20h12z"/>
+<text x="260" y="211">PQ stamp:</text>
+<text x="260" y="229">not yet</text>
+</g>
+<path class="muted" d="M128 215h16"/>
+</svg>

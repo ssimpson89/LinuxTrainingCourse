@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" role="img" aria-labelledby="m68-big-hello-title m68-big-hello-desc">
+<title id="m68-big-hello-title">A bigger first message meets an old middlebox</title>
+<desc id="m68-big-hello-desc">Two rows, client on the left, server on the right, an old middlebox in the centre lane. Top row: the classical ClientHello fits inside one TCP segment; the middlebox reads it and passes it on, and the server answers, marked with a tick. Bottom row: the hybrid ClientHello is about three times longer and spans two segments; the middlebox inspects only the first, holds or drops the rest, and the handshake stalls, marked with a cross and the word timeout.</desc>
+<text class="muted" x="8" y="16">classical hello</text>
+<g class="ink">
+<rect x="8" y="24" width="120" height="34" rx="3"/>
+<rect x="160" y="18" width="40" height="46" rx="3"/>
+<rect x="312" y="24" width="40" height="34" rx="3"/>
+</g>
+<g class="p-agreement">
+<rect x="16" y="32" width="36" height="18" rx="2"/>
+</g>
+<text class="muted" x="8" y="76">1 segment</text>
+<path class="ink" d="M128 41h32M200 41h112M306 37l6 4-6 4"/>
+<g class="q-ok">
+<path d="M318 76l5 6 10-12"/>
+<text x="300" y="98" text-anchor="end">passes</text>
+</g>
+<text class="muted" x="180" y="120" text-anchor="middle">old middlebox</text>
+<text class="muted" x="8" y="144">hybrid hello</text>
+<g class="ink">
+<rect x="8" y="152" width="120" height="34" rx="3"/>
+<rect x="8" y="190" width="120" height="34" rx="3"/>
+<rect x="160" y="152" width="40" height="72" rx="3"/>
+<rect x="312" y="168" width="40" height="34" rx="3"/>
+</g>
+<g class="p-agreement">
+<rect x="16" y="160" width="104" height="18" rx="2"/>
+<rect x="16" y="198" width="30" height="18" rx="2"/>
+</g>
+<text class="muted" x="8" y="242">2 segments</text>
+<path class="ink" d="M128 169h32M128 207h32"/>
+<path class="wire" d="M200 185h104"/>
+<g class="q-risk">
+<path d="M246 176l14 16m0-16l-14 16"/>
+<text x="253" y="222" text-anchor="middle">timeout</text>
+</g>
+</svg>

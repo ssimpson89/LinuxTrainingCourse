@@ -335,9 +335,9 @@
   font-size: 0.76rem;
 }
 
-.md-typeset .ladder-pair { display: grid; gap: 1rem; margin: 1.6rem 0; }
-.md-typeset .ladder-pair > .ladder { margin: 0; }
-@media (min-width: 60em) { .md-typeset .ladder-pair { grid-template-columns: 1fr 1fr; } }
+.md-typeset .ladder-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin: 1.6rem 0; }
+.md-typeset .ladder-pair > .ladder { margin: 0; min-width: 0; }
+@media (min-width: 60em) { .md-typeset .ladder-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 
 .md-typeset :is(.ladder__title, .barchart__title, .matrix__title, .bench__title) {
   margin: 0 0 0.6rem;

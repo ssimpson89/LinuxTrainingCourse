@@ -15,7 +15,7 @@ description: Every program on Rocky gets its crypto from a library, and one cryp
 
 You changed one setting. Why did curl, sshd and Kerberos change, but not your vendored Go binary? And why did the web server that has been up since Tuesday keep doing exactly what it did before?
 
-We tried it on Rocky 10.3. We switched the policy to `DEFAULT:NO-PQ`, which turns post-quantum key exchange off. A program started afterwards sent a 512-byte TLS hello with one classical key share. A program that was already running kept sending a 1,534-byte hello with a post-quantum hybrid share. Same machine, same minute. This module explains both answers, and gives you the habit that catches them: prove the effective setting, never trust a file.
+We tried it on Rocky 10.3. We switched the policy to `DEFAULT:NO-PQ`, which turns the post-quantum algorithms off. A program started afterwards sent a 512-byte TLS hello with one classical key share. A program that was already running kept sending a 1,534-byte hello with a post-quantum hybrid share. Same machine, same minute. This module explains both answers, and gives you the habit that catches them: prove the effective setting, never trust a file.
 
 <div class="series-strip crypto-strip" data-here="rail" role="group" aria-label="Crypto strip: six tools on one policy rail" markdown>
 
@@ -30,7 +30,7 @@ Policy: the rulebook picks the tool in each box.
 
 </div>
 
-*You are here: the rail. This module is about the rail: the rulebook every box obeys. Before: Exchange and Sign (module 62). After: TLS under the hood (module 64).*
+*You are here: the rail, the rulebook every box obeys. Before: Exchange and Sign (module 62). After: TLS under the hood (module 64).*
 
 !!! abstract "What you'll learn"
     - Name the crypto libraries on Rocky 10 and say which programs use which one, with `ldd` and `rpm` as proof.
@@ -313,7 +313,7 @@ Post-quantum is where the translators differ most. This matrix is read straight 
 | OpenSSL TLS | Preferred, key share sent | Preferred, key share sent | Preferred, hybrids only | Preferred, P-256 hybrid first | Off |
 | GnuTLS TLS | Preferred, listed first | Preferred, listed first | Preferred, hybrids only | Preferred, listed first | Off |
 | NSS TLS | Allowed | Allowed | Allowed, hybrids only | Allowed | Off |
-| OpenSSH | Preferred, listed first | Preferred, listed first | Preferred, hybrids only | Preferred, NIST-curve hybrids only | Off |
+| OpenSSH | Preferred, listed first | Preferred, listed first | Preferred, hybrids only | Preferred, NIST-curve hybrids, no X25519 hybrid | Off |
 | libssh | Preferred, listed first | Preferred, listed first | Preferred, hybrids only | Preferred, listed first | Off |
 | Libreswan IKEv2 | Off, classical groups | Off, classical groups | n/a, no group named | Off, classical groups | Off |
 | Java | n/a, file only disables | n/a, file only disables | n/a, file only disables | n/a, file only disables | n/a, file only disables |
@@ -332,7 +332,7 @@ Post-quantum is where the translators differ most. This matrix is read straight 
 
 </div>
 
-Read the matrix by rows. Every TLS and SSH library prefers a hybrid by default, FUTURE leaves nothing else, and `NO-PQ` turns every one of them off. FIPS swaps the X25519 hybrid for NIST-curve hybrids in OpenSSL and OpenSSH. Two rows stand apart. Libreswan gets no ML-KEM from the policy at all; per-connection ML-KEM for IKEv2 in Rocky 10.3 is reported, and it would live in the connection file, not here. Java's file can only switch things off, so whatever Java offers for post-quantum comes from the JDK itself. The FIPS column was captured with the FIPS policy set, not in FIPS mode.
+Read the matrix by rows. OpenSSL, GnuTLS, OpenSSH and libssh prefer a hybrid by default, and NSS allows the hybrids (its file is a set, not an order). FUTURE leaves nothing but hybrids, and `NO-PQ` turns every one of them off. FIPS puts the P-256 hybrid first in OpenSSL and drops the X25519 hybrid from OpenSSH. Two rows stand apart. Libreswan gets no ML-KEM from the policy at all; per-connection ML-KEM for IKEv2 in Rocky 10.3 is reported, and it would live in the connection file, not here. Java's file can only switch things off, so whatever Java offers for post-quantum comes from the JDK itself. The FIPS column was captured with the FIPS policy set, not in FIPS mode.
 
 <!-- ev: crypto-policies 20260811 back-ends for LEGACY, DEFAULT, FUTURE, FIPS, DEFAULT:NO-PQ captured with update-crypto-policies --set | observed | rockylinux/rockylinux:10.3 container, 2026-12-06 -->
 !!! freshness "As of 2026-12-06 on Rocky 10.3"
@@ -469,7 +469,7 @@ The Java row is the quiet one. The policy can only add entries to Java's "disabl
     GnuTLS 3.8.10 on Rocky 10 does not use the system `nettle` package. On the 10.3 image, `ldd /usr/lib64/libgnutls.so.30` lists p11-kit, libidn2, libunistring, libtasn1 and libffi, but no nettle, hogweed or gmp: those are built into the library. It also carries its own copy of **leancrypto**, which supplies ML-KEM and ML-DSA. You can see its symbols with `grep -a -c leancrypto /usr/lib64/libgnutls.so.30` (15 on the 10.3 image). The practical result: updating `nettle` does not change GnuTLS, and only a `gnutls` update changes GnuTLS's post-quantum code. The package changelog on 10.3 also records that ML-KEM is marked as not FIPS-approved in GnuTLS.
 
 ??? question "RPM's crypto: Sequoia on top of OpenSSL"
-    RPM checks package signatures with Sequoia, through the `rpm-sequoia` library, and reads its own back-end file, `rpm-sequoia.config`. On the 10.3 image, `rpm -q --whatrequires 'libcrypto.so.3()(64bit)'` lists `rpm-sequoia`: Sequoia does its maths with OpenSSL's `libcrypto`. In 10.3 the policy lists ML-DSA, the ML-DSA composites and three SLH-DSA variants for RPM signatures. Whether Rocky signs its own packages with a post-quantum key yet is module 47's and module 68's question.
+    RPM checks package signatures with Sequoia, through the `rpm-sequoia` library, and reads its own back-end file, `rpm-sequoia.config`. On the 10.3 image, `rpm -q --whatrequires 'libcrypto.so.3()(64bit)'` lists `rpm-sequoia`: Sequoia does its maths with OpenSSL's `libcrypto`. In 10.3, `rpm-sequoia.config` allows two ML-DSA composites (`mldsa65-ed25519`, `mldsa87-ed448`) and three SLH-DSA variants (`slhdsa128s`, `slhdsa128f`, `slhdsa256s`) for RPM signatures. OpenPGP has no pure ML-DSA, so the policy's plain `MLDSA65` has nothing to map to here. Whether Rocky signs its own packages with a post-quantum key yet is module 47's and module 68's question.
 
 <div class="quiz" data-answer="3" markdown>
 
@@ -544,7 +544,7 @@ OpenSSL 3 does not hard-wire its algorithms. It loads them from **providers**, t
 The default cartridge is in the slot. It holds the modern algorithms, including ML-KEM and ML-DSA since Rocky 10.1. Base, legacy and fips sit on the shelf. A command can plug legacy in for one run, but it must name default too, or the default cartridge stays out.
 
 !!! analogy "Think of it like a console with cartridges"
-    The console (`libcrypto`) knows how to run a game, but the games live on cartridges. `openssl.cnf` says which cartridge is in at power-on: on Rocky, only `default`. You can plug `legacy` in for one session to play an old game (read an old `.p12` file). FIPS mode swaps in a stricter cartridge set: `fips` plus `base`.
+    The console (`libcrypto`) knows how to run a game, but the games live on cartridges. `openssl.cnf` says which cartridge is in at power-on: on Rocky, only `default`. You can plug `legacy` in for one session to play an old game (read an old `.p12` file). FIPS mode adds a stricter cartridge, `fips` (with `base` for file formats), and tells the console to play only from it.
 
     **Where it breaks:** a real console runs one cartridge at a time. OpenSSL can load several providers at once and picks an implementation for each algorithm by "property queries" such as `fips=yes`.
 
@@ -552,7 +552,7 @@ The default cartridge is in the slot. It holds the modern algorithms, including 
 |---|---|---|
 | `default` | Every modern algorithm: AES, ChaCha20, SHA-2, SHA-3, X25519, ECDSA, RSA, and since 10.1 ML-KEM, ML-DSA and SLH-DSA | Yes, activated in `openssl.cnf` |
 | `base` | Only reads and writes key and certificate formats | In FIPS mode, next to `fips` |
-| `legacy` | MD4, MD2, MDC2, Whirlpool, RIPEMD-160, Blowfish, CAST, DES, IDEA, RC2, RC4, RC5, SEED, PBKDF1 | No; the lines are commented out with `##` |
+| `legacy` | MD4, MD2, Whirlpool, Blowfish, CAST, single DES, IDEA, RC2, RC4, RC5, SEED, PBKDF1 (Rocky builds OpenSSL without MDC2) | No; the lines are commented out with `##` |
 | `fips` | The FIPS-approved subset, with self-tests | In FIPS mode only |
 
 Here is the cartridge list as Rocky 10.3 ships it, and the package each file comes from:
@@ -591,7 +591,7 @@ The post-quantum algorithms live in the default cartridge. We asked Rocky 10.3's
 
 ### Bring back MD4 for one command
 
-The `openssl` command has a trap. As soon as you name any `-provider`, it stops loading the default provider by itself. So `-provider legacy` alone gives you MD4 and nothing else, and most real jobs then fail for a different reason. Name both. The outputs below are notes, not captured output: the 10.3 image we used has no `openssl` command.
+The `openssl` command has a trap. As soon as you name any `-provider`, it stops loading the default provider by itself. So `-provider legacy` alone gives you MD4 and nothing else, and most real jobs then fail for a different reason. Name both. Step 1's output was captured on Rocky 10.3. Step 2's output is a note, not captured output: the 10.3 image we used has no `openssl` command.
 
 <div class="terminal-sim" data-title="Bring back MD4" data-wrong="Not this one. Remember: name a provider and the default no longer loads by itself. Load legacy and default together, or click Hint." markdown>
 
@@ -655,7 +655,7 @@ Which CAs does this box trust? Every TLS client needs that answer, and every lib
 <div class="cfig__art">
 --8<-- "includes/crypto/m63-trust-compiler.svg"
 </div>
-<figcaption>Sources at the top, one compiler, four outputs, and NSS reading live on the right.</figcaption>
+<figcaption>Sources at the top, one compiler, four outputs, and NSS and GnuTLS reading live on the right.</figcaption>
 </figure>
 
 <div class="step" data-title="Sources" markdown>
@@ -682,19 +682,19 @@ OpenSSL programs read `/etc/pki/tls/cert.pem`, a symlink to `pem/tls-ca-bundle.p
 
 </div>
 
-<div class="step" data-title="NSS reads live" markdown>
+<div class="step" data-title="NSS and GnuTLS read live" markdown>
 
-NSS does not use a compiled bundle. Its built-in root module is replaced by p11-kit's trust module, so NSS programs see the sources directly through p11-kit. The proof is an alternatives link: `alternatives --display libnssckbi.so.x86_64` points at `/usr/lib64/pkcs11/p11-kit-trust.so`.
-
-</div>
+NSS and GnuTLS do not use a compiled bundle. NSS's built-in root module is replaced by p11-kit's trust module: `alternatives --display libnssckbi.so.x86_64` points at `/usr/lib64/pkcs11/p11-kit-trust.so`. GnuTLS on Rocky is built to take its system trust from p11-kit too. Both see the source folders directly, so a new anchor reaches them even before `update-ca-trust` runs.
 
 </div>
 
-In words: you add CA files to a source folder, `update-ca-trust` compiles them into a bundle per format, each library reads its own bundle at start-up, and NSS skips the compile step by reading the store live through p11-kit.
+</div>
+
+In words: you add CA files to a source folder, `update-ca-trust` compiles them into a bundle per format, and OpenSSL and Java programs read their own bundle at start-up. NSS and GnuTLS skip the compile step by reading the store live through p11-kit. Always run `update-ca-trust` anyway, so every consumer agrees.
 
 We ran the whole loop on Rocky 10.3 with a self-signed lab certificate, a Python client using the system store (no `cafile`), and a local TLS server:
 
-<!-- ev: m63cap cap5.sh (trustcli.py before and after anchors + update-ca-trust, trust list, alternatives) | observed | rockylinux/rockylinux:10.3 container, 2026-12-06 -->
+<!-- ev: m63cap cap5.sh (trustcli.py before and after anchors + update-ca-trust, trust list, alternatives); m63rev gt.sh (GnuTLS system trust count via ctypes before and after copying an anchor, no update-ca-trust) | observed | rockylinux/rockylinux:10.3 container, 2026-12-06 -->
 !!! evidence "Observed: copying a CA is not enough; compiling it is"
     **Seen on:** Rocky 10.3 container, `ca-certificates` 2026.2.92, `p11-kit` 0.26.4, python3 over OpenSSL 3.5.9, 2026-12-06.
 
@@ -709,6 +709,8 @@ We ran the whole loop on Rocky 10.3 with a self-signed lab certificate, a Python
     ```
 
     The TLS bundle grew from 118 to 119 certificates, and `trust list --filter=ca-anchors` showed the new entry as `label: localhost`, `trust: anchor`, `category: authority`. After removing the file and running `update-ca-trust` again, the handshake failed again.
+
+    A second run asked GnuTLS for its system trust through `gnutls_certificate_set_x509_system_trust()`. It counted 397 anchors (every purpose, read through p11-kit), and 398 straight after the copy into `anchors/`, before any `update-ca-trust`. The PEM bundle still held 118 at that moment.
 
     **Check it yourself:** `grep -c 'BEGIN CERTIFICATE' /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem` before and after `sudo update-ca-trust`.
 
@@ -763,7 +765,7 @@ Early in boot, `fips-crypto-policy-overlay.service` runs (only if `fips=1` is on
 
 <div class="step" data-title="FIPS provider" markdown>
 
-`libcrypto` reads the kernel flag at start-up. With `1`, it sets the default property `fips=yes` and loads the `fips` and `base` providers. Algorithms outside the fips provider, such as MD5 for security uses, are refused.
+`libcrypto` reads the kernel flag at start-up. With `1`, it loads the `fips` and `base` providers and sets the default property `fips=yes`, so every algorithm is fetched from the fips provider. Algorithms outside it, such as MD5 for security uses, are refused.
 
 </div>
 
@@ -781,7 +783,7 @@ Every program that uses the system OpenSSL config now gets approved algorithms o
 
 </div>
 
-In words: `fips=1` makes the kernel set a flag; an early unit forces the FIPS rulebook if needed; `libcrypto` sees the flag and swaps in the fips and base cartridges; programs get approved algorithms only. Policy, mode and validation stay three separate claims.
+In words: `fips=1` makes the kernel set a flag; an early unit forces the FIPS rulebook if needed; `libcrypto` sees the flag, loads the fips and base cartridges and fetches only from fips; programs get approved algorithms only. Policy, mode and validation stay three separate claims.
 
 The overlay unit is small enough to read whole. This is the copy in the 10.3 image:
 
@@ -916,7 +918,7 @@ grep -o 'fips=1' /proc/cmdline  # (4)!
 
 **Symptom.** `openssl pkcs12 -in old.p12 -info` fails on a Rocky 10 box with an error that names an unsupported algorithm. The file opened fine on Rocky 7.
 
-**Evidence.** The error names RC2 or 3DES as unsupported, the classic `.p12` encryption of that era. `grep -n legacy /etc/pki/tls/openssl.cnf` shows the provider is commented out.
+**Evidence.** The error ends in `unsupported` and names an RC2 algorithm (old `.p12` files often encrypt the certificates with 40-bit RC2). 3DES, used for the key in the same files, is still in the default provider; RC2 is not. `grep -n legacy /etc/pki/tls/openssl.cnf` shows the provider is commented out.
 
 **Reasoning.** RC2 lives in the legacy provider, which ships in `legacy.so` and is not loaded.
 
@@ -1001,7 +1003,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
 
 !!! lab "Lab 2: Follow the wiring"
 
-    - **Tier** A: one Rocky 10 VM, sudo for one file
+    - **Tier** A: one Rocky 10 VM, sudo for two SSH commands
     - **Status** Tested partly
     - **Time** about 20 minutes
     - **Hardware** any Rocky 10 VM
@@ -1019,18 +1021,18 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
         grep -i -c mlkem /etc/crypto-policies/back-ends/*.config  # (1)!
         ```
 
-        1. Counts post-quantum mentions per library. On 10.3 `DEFAULT`, `java.config`, `krb5.config` and `libreswan.config` count `0`.
+        1. Counts mentions of ML-KEM per back-end. On 10.3 `DEFAULT`, `bind`, `java`, `krb5`, `libreswan` and `openssl_fips` count `0`. The two Sequoia files count `3` even under `NO-PQ`, because there they set ML-KEM to `"never"`. A count is a pointer to the line, not proof: read the line.
 
     2. Follow the SSH wiring:
 
         ```bash
         ls /etc/ssh/sshd_config.d/ /etc/ssh/ssh_config.d/
         sudo cat /etc/ssh/sshd_config.d/40-redhat-crypto-policies.conf
-        grep -n -B1 Include /etc/ssh/ssh_config.d/50-redhat.conf  # (1)!
+        grep -n -E 'Match|Include' /etc/ssh/ssh_config.d/50-redhat.conf  # (1)!
         sudo sshd -T | grep '^kexalgorithms '
         ```
 
-        1. Look for `Match final all` just before the `Include`: that is why client settings override the policy.
+        1. Look for a `Match final all` line above the `Include`: that is why client settings override the policy.
 
     **Check your work:** step 1 prints `DEFAULT`, "The configured policy matches the generated policy", "The configured policy is applied", 13 symlinks and the `.include` line. Step 2's `sshd -T` line starts with `kexalgorithms mlkem768x25519-sha256`.
 
@@ -1109,7 +1111,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
         2. Change `lab` to the start of your CA's common name. Look for `trust: anchor` and `category: authority`.
         3. Look for `link currently points to /usr/lib64/pkcs11/p11-kit-trust.so`: NSS reads the store through p11-kit.
 
-    2. Start module 33's test server in one terminal (`openssl s_server -accept 4433 -cert server.crt -key server.key`), then in another:
+    2. Start module 33's test server in one terminal (`openssl s_server -accept 4433 -www -cert server.crt -key server.key`), then in another:
 
         ```bash
         curl -sv https://localhost:4433/ 2>&1 | grep -E 'SSL certificate verify|issuer'
@@ -1118,7 +1120,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
     **Check your work:** the count goes up by one, `trust list` shows your CA as an anchor, and curl prints `SSL certificate verify ok`.
 
     ??? success "What just happened?"
-        `update-ca-trust` recompiled every output from the sources, so OpenSSL, GnuTLS, Python and curl saw your CA through `/etc/pki/tls/cert.pem`. NSS programs saw it through p11-kit. Programs that ship their own CA file saw nothing.
+        `update-ca-trust` recompiled every output from the sources, so OpenSSL, Python and curl saw your CA through `/etc/pki/tls/cert.pem`, and Java through `java/cacerts`. NSS and GnuTLS programs saw it through p11-kit, even before the compile. Programs that ship their own CA file saw nothing.
 
     **Clean up:** `sudo rm /etc/pki/ca-trust/source/anchors/lab-ca.crt && sudo update-ca-trust`, then check the count is back where it started.
 
@@ -1143,7 +1145,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
         ```
 
         1. The rulebook, then the mode: `0` or `1`.
-        2. On 10.3: `openssl-fips-provider-3.5.9-1.el10_3`. Write the exact version down; it is what you would look up for validation.
+        2. On 10.3 the package is `openssl-fips-provider`, version 3.5.9, the same as `openssl-libs`. Write the exact version down; it is what you would look up for validation.
 
     2. Optional, Tier D, on a VM installed with `fips=1`:
 
@@ -1154,7 +1156,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
         ```
 
         1. Look for `fips` and `base`. We have not captured this output.
-        2. Prints nothing when the policy is already `FIPS`, as the installer sets it. If someone set another policy later, look for `/usr/share/crypto-policies/back-ends/FIPS` mounted here, and `--is-applied` reporting "NOT applied".
+        2. Prints nothing when the policy is already `FIPS`, as the installer sets it. If someone set another policy later, then after the next boot look for `/usr/share/crypto-policies/back-ends/FIPS` mounted here, and `--is-applied` reporting "NOT applied".
 
     **Check your work:** you can write three lines: "Policy: …", "Mode: on or off", "Module: openssl-fips-provider version …, validated or not (looked up on the CMVP search on DATE)".
 
@@ -1182,8 +1184,8 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
 
     1. `rpm -q crypto-policies openssl-libs openssl-fips-provider gnutls nss openssh`: the exact stack on this box.
     2. `update-crypto-policies --show; update-crypto-policies --check`: the rulebook and whether it compiled cleanly.
-    3. `grep -i -c mlkem /etc/crypto-policies/back-ends/*.config`: which libraries the policy gives post-quantum key exchange.
-    4. `ldd $(command -v curl) /usr/sbin/sshd | grep -E 'ssl|crypto|gnutls|nss'`: who uses which library.
+    3. `grep -i mlkem /etc/crypto-policies/back-ends/*.config`: the lines where the policy turns ML-KEM on (or, in the Sequoia files, says `"never"`).
+    4. `ldd $(command -v curl) /usr/sbin/sshd | grep -E '^/|ssl|crypto|gnutls|nss'`: who uses which library (the lines starting with `/` name each binary).
     5. `cat /proc/sys/crypto/fips_enabled; rpm -q --whatprovides fips-provider-so`: FIPS mode and the module you would look up.
     6. One sentence in your own words: name one program on this box that is outside the policy fence, or say how you checked that none is.
 
@@ -1194,7 +1196,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
 | Command | What it does |
 |---------|--------------|
 | `update-crypto-policies --show` | Show the configured policy and subpolicies |
-| `sudo update-crypto-policies --set DEFAULT:NO-PQ` | Change the policy, regenerate back-ends, restart sshd, ipsec and BIND |
+| `sudo update-crypto-policies --set DEFAULT:NO-PQ` | Change the policy, regenerate back-ends, restart sshd, ipsec and BIND if they run |
 | `update-crypto-policies --check` | Do the back-end files match the configured policy? |
 | `systemctl show -p ActiveEnterTimestamp SERVICE` | When a service last started |
 | `systemctl show -p Environment SERVICE` | Spot `OPENSSL_CONF` or `SSLKEYLOGFILE` in a unit |
@@ -1252,9 +1254,9 @@ The `default` provider, built into `libcrypto`. No plug-in is needed.
 
 <div class="card" markdown>
 
-What does `update-ca-trust` produce, and which library skips it?
+What does `update-ca-trust` produce, and which libraries skip it?
 
-Bundles under `/etc/pki/ca-trust/extracted/` (`pem`, `openssl`, `java`, `edk2`). NSS skips it and reads the store live through p11-kit.
+Bundles under `/etc/pki/ca-trust/extracted/` (`pem`, `openssl`, `java`, `edk2`). NSS and GnuTLS skip it and read the store live through p11-kit.
 
 </div>
 
@@ -1274,10 +1276,10 @@ Policy: `update-crypto-policies --show`. Mode: `cat /proc/sys/crypto/fips_enable
     - Programs get their crypto from libraries: mostly OpenSSL, plus GnuTLS, NSS, libssh, Sequoia for RPM, Kerberos, libgcrypt and the kernel. `ldd` and `rpm --whatrequires` prove who uses what.
     - One rulebook, many translators: `update-crypto-policies` compiles the policy into 13 back-end files, each in its library's own language. Never edit them; write a subpolicy.
     - The restart rule: processes read the policy at start-up. We measured a running process keep its 1,534-byte hybrid hello after `NO-PQ` while a new one sent 512 bytes. Only sshd, ipsec and BIND are restarted for you.
-    - The fence: vendored crypto, `OPENSSL_CONF`, hard-coded lists, libsodium, kernel crypto and Java's own post-quantum defaults ignore the policy. On Rocky 10.3 every TLS and SSH library prefers a hybrid by default; Libreswan and Java get no ML-KEM from the policy.
+    - The fence: vendored crypto, `OPENSSL_CONF`, hard-coded lists, libsodium, kernel crypto and Java's own post-quantum defaults ignore the policy. On Rocky 10.3 OpenSSL, GnuTLS, OpenSSH and libssh prefer a hybrid by default and NSS allows one; Libreswan and Java get no ML-KEM from the policy.
     - On Rocky 10, crypto overrides for sshd must sort before `40-redhat-crypto-policies.conf`; the client includes the policy last, so user config wins there.
     - Providers are cartridges: `default` (with ML-KEM and ML-DSA since 10.1), `base`, `legacy` (shipped, not loaded) and `fips` (its own package). Naming one `-provider` drops the default.
-    - The trust store is compiled by `update-ca-trust`; NSS reads it live; apps with their own CA file see nothing.
+    - The trust store is compiled by `update-ca-trust`; NSS and GnuTLS read it live through p11-kit; apps with their own CA file see nothing.
     - FIPS policy is not FIPS mode, and mode is not validation. Mode comes only from a `fips=1` install on Rocky 10, and the community packages carry no certificate.
 
 !!! unknown "What nobody outside the project can tell you"

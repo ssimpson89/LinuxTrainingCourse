@@ -31,6 +31,7 @@ Each kit has a `README.txt`: prerequisites, how to run it, what to expect and ho
 | 04 Media | 51, 43 | Tested | Rocky 10.2 x86_64 VM. KIWI builds and `livemedia-creator` were never run on x86_64 and are not in the kit. |
 | 05 Boot | 51, 43 | Tested | Rocky 10.2 x86_64 VM without KVM. Stock ISO, not a branded one. No login typed. |
 | 06 Capstone | 52 | Tested for M0 to M6 | Rocky 10.2 x86_64 VM, 2026-11-07. 28 of 28 checks. Install media and boot of a MyOrg image (M7, M8) are not tested and not in the kit. |
+| 07 Crypto faults ([README](lab-kits/07-crypto-faults/README.txt), [seed.sh](lab-kits/07-crypto-faults/seed.sh), [check.sh](lab-kits/07-crypto-faults/check.sh), [reset.sh](lab-kits/07-crypto-faults/reset.sh)) | 69 | Tested partly | Rocky 10.3 official container image, 2026-12-06, policy faults only (`NO_SERVICES=1`). The sshd and httpd faults and the lab CA steps were not run. |
 
 Two edits were made after the tested runs, both to replace an `xorriso -cat` line that printed nothing with `-extract` (the form module 43 shows): `b-inspect-iso.sh` in kit 04 and `a-make-iso.sh` in kit 05. Both edited steps were run on the x86_64 lab VM on 2026-11-07 UTC and printed the expected `grub.cfg` entries.
 

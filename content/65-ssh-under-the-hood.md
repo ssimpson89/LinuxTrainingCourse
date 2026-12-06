@@ -13,7 +13,7 @@ description: SSH is three layers on one TCP connection. Learn what each layer pr
   <li>Verified: Rocky 10.3 policy files, policy generator and key sizes, 2026-12-06</li>
 </ul>
 
-You put `Ciphers aes256-gcm@openssh.com` in `/etc/ssh/sshd_config.d/60-mine.conf`, restarted sshd, and the scanner still reports `chacha20-poly1305`. Meanwhile your Rocky 10 server quietly agreed on a post-quantum key with every client this morning, and nobody asked you. Both facts come from the same place: on Rocky, the crypto policy decides what SSH may use, and the order of a few small files decides whether your line counts at all.
+You put `Ciphers aes256-gcm@openssh.com` in `/etc/ssh/sshd_config.d/60-mine.conf`, restarted sshd, and the scanner still reports `chacha20-poly1305`. Meanwhile your Rocky 10 server quietly agreed on a post-quantum key with every client that could do it this morning, and nobody asked you. Both facts come from the same place: on Rocky, the crypto policy decides what SSH may use, and the order of a few small files decides whether your line counts at all.
 
 This module opens SSH up. You will see the three layers inside one connection, prove which algorithms were really used, and learn which parts of SSH on Rocky 10 are already post-quantum and which are still classical.
 
@@ -31,8 +31,6 @@ Policy: the rulebook picks the tool in each box.
 </div>
 
 *You are here: Cipher, Exchange, Sign and Trust (boxes 3 to 6 of 6), all inside one SSH connection. Quantum: Exchange is hybrid by default, Sign is still classical. Before: TLS under the hood (module 64). After: the algorithm catalog (module 66).*
-
-Three quick questions from earlier modules first. They warm up exactly the ideas this page builds on.
 
 <div class="quiz" data-title="Retrieval: module 62" data-answer="2" markdown>
 
@@ -127,31 +125,33 @@ Read it from the bottom up. Transport comes first and makes the encrypted pipe. 
 | What will the server offer? | `sudo sshd -T` | the same keywords | Allowed |
 | What did this connection use? | `ssh -v X` | `kex: algorithm:` | Used |
 | Why is my `Ciphers` line ignored? | `sudo sshd -T` | `ciphers` still shows the policy list | Allowed |
-| Is the host key the right one? | `ssh-keygen -lf FILE.pub` on the server | the `SHA256:` fingerprint | Trust |
+| Is the host key the right one? | `ssh-keygen -lf FILE.pub` on the server | the `SHA256:` fingerprint | Outside the funnel: trust |
 
-The last column is the **funnel** from module 63: supported, allowed, used. Each level can only narrow the one above it. Most SSH surprises are a level you did not check.
+The last column is the **funnel** from module 63: supported, allowed, used. Each level can only narrow the one above it. Most SSH surprises are a level you did not check. The host key question sits outside the funnel: it is about whom you trust, not which algorithm runs.
 
 ### Words you'll see
 
 | Term | Plain meaning |
 |---|---|
-| **Transport, user-auth, connection** | SSH's three layers: make the pipe, prove the user, carry channels |
 | **KEXINIT** | The first message from each side: "here are all the algorithms I accept" |
 | **Kex** | Key exchange: the step that makes the shared secret |
+| **Hybrid key exchange** | Two exchanges at once, one post-quantum (ML-KEM) and one classical (X25519 or a NIST curve), hashed into one secret |
+| **AEAD** | A cipher that encrypts and checks integrity in one step, such as AES-GCM; `ssh -v` then prints `MAC: <implicit>` |
+| **ETM** | Encrypt-then-MAC: the MAC tags the ciphertext. Names end in `-etm@openssh.com` |
 | **Host key** | The server's long-term key pair. It signs each key exchange |
 | **known_hosts** | Your client's notebook of host keys it has accepted |
 | **TOFU** | Trust on first use: you accept a host key the first time and check it after that |
 | **Fingerprint** | A short hash of a public key, for comparing by eye: `SHA256:` plus 43 characters |
-| **rsa-sha2-256, rsa-sha2-512** | RSA signatures with SHA-2. What RSA keys use today |
 | **ssh-rsa** | Two things with one name: the RSA *key type*, and the old SHA-1 *signature*, which Rocky 10 turns off |
 | **RequiredRSASize** | The smallest RSA key SSH accepts: 2048 bits on DEFAULT, 3072 on FUTURE |
-| **ETM** | Encrypt-then-MAC: the tag covers the ciphertext. Names end in `-etm@openssh.com` |
 | **User certificate, host certificate** | A public key signed by an SSH CA, with names and a validity window |
 | **Principal** | A name written into a certificate: a user name or a host name |
+| **KRL** | Key revocation list: a file of keys and certificates sshd must refuse |
 | **Agent** | A small program that holds your unlocked private keys and signs on request |
 | **ProxyJump** | Reaching a host through a jump host with `ssh -J`, end to end |
 | **sk key** | A key that lives on a FIDO2 hardware token (`ed25519-sk`) |
 | **sshd-session** | Since OpenSSH 9.8, the program that handles one connection; `sshd` only listens |
+| **Strict kex** | A fix for the Terrapin attack: both sides refuse unexpected messages during key exchange |
 
 ## The core skill: prove what SSH really does
 
@@ -173,7 +173,7 @@ The rule for picking an algorithm is simple. Both sides send their list. **The c
 
 `ssh -Q kex` is the level people misread most. It lists what the binary was built with, including methods that no Rocky policy turns on. On Rocky 10, look for `sntrup761x25519-sha512` in that list: it is compiled in, but no Rocky 10 policy allows it, so it never appears in `ssh -G` or `sshd -T`.
 
-The policy files themselves are the one level we could capture directly. This is the server's key exchange line on Rocky 10.3 with `DEFAULT`:
+The policy files are the one level we could capture: our Rocky 10.3 container image has the policy but no OpenSSH. This is the server's key exchange line with `DEFAULT`:
 
 ```console
 $ update-crypto-policies --show
@@ -182,13 +182,7 @@ $ grep ^KexAlgorithms /etc/crypto-policies/back-ends/opensshserver.config
 KexAlgorithms mlkem768x25519-sha256,mlkem768nistp256-sha256,mlkem1024nistp384-sha384,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512
 ```
 
-Three post-quantum hybrids come first, then classical elliptic curves, then classic finite-field Diffie-Hellman at the tail. `sudo sshd -T | grep '^kexalgorithms '` on a server with no overrides should print the same list after a lower-case keyword.
-
-<!-- ev: captures/be/DEFAULT/opensshserver.config and m65cap drill.sh | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
-!!! evidence "Observed: the policy puts three hybrids first in the SSH key exchange list"
-    **Seen on:** Rocky 10.3 official container image, x86_64, crypto-policies 20260811, 2026-12-06. The image has no OpenSSH, so we read the generated back-end files, not `sshd -T`.
-
-    **Check it yourself:** `grep ^KexAlgorithms /etc/crypto-policies/back-ends/opensshserver.config`, then `sudo sshd -T | grep '^kexalgorithms '`. If the two differ, something in `sshd_config.d` overrides the policy.
+Three post-quantum hybrids come first, then classical elliptic curves, then classic finite-field Diffie-Hellman at the tail. `sudo sshd -T | grep '^kexalgorithms '` on a server with no overrides should print the same list after a lower-case keyword. If the two differ, something in `sshd_config.d` overrides the policy.
 
 ### Practice: which level answers the question?
 
@@ -196,6 +190,16 @@ Three post-quantum hybrids come first, then classical elliptic curves, then clas
 
 ??? success "Answer"
     Both are right. The server allows the hybrid; the scanner's client did not offer it, so the first common method was `curve25519-sha256`. The used level depends on both ends. Check from a Rocky 10 client with `ssh -v`.
+
+`/etc/crypto-policies/back-ends/openssh.config` starts its `KexAlgorithms` line with `mlkem768x25519-sha256`, but `ssh -G web01 | grep '^kexalgorithms '` starts with `curve25519-sha256`.
+
+??? success "Answer"
+    The allowed level on the client is not the policy file. Something read before the policy sets `KexAlgorithms`: a `Host web01` block in `~/.ssh/config`, an `-o` option, or an earlier file in `/etc/ssh/ssh_config.d/`. The client reads the policy last, so any of those wins. Find it with `grep -ri kexalgorithms ~/.ssh/config /etc/ssh/ssh_config.d/`.
+
+Two Rocky 10.3 machines connect, and `ssh -v` prints `kex: algorithm: mlkem768nistp256-sha256` instead of `mlkem768x25519-sha256`.
+
+??? success "Answer"
+    At least one end runs the `FIPS` policy, which leaves X25519 out. If the client is on FIPS, its first choice is `mlkem768nistp256-sha256`. If only the server is, the client's first choice is missing there, and its second choice wins. Either way the session is still hybrid. Check with `update-crypto-policies --show` on both ends.
 
 <div class="terminal-sim" data-title="Read SSH's rulebook" markdown>
 
@@ -286,9 +290,7 @@ The connection layer opens a session channel and starts your shell. More channel
 
 </div>
 
-*In words: both sides announce their lists, run one hybrid key exchange in two messages, and the server signs it with its host key. After NEWKEYS everything is encrypted, including your login and your shell. An observer sees the versions, the lists, the host key and the sizes, never the keys or your typing.*
-
-The byte sizes come from Rocky's own library: we measured ML-KEM-768 and X25519 with OpenSSL 3.5.9 on Rocky 10.3, and the same 1,216 and 1,120 bytes appear in the TLS handshakes of module 64. We did not capture an SSH packet trace.
+*In words: both sides announce their lists, run one hybrid key exchange in two messages, and the server signs it with its host key. After NEWKEYS everything is encrypted, including your login and your shell. An observer sees the versions, the lists, the host key and the sizes, never the keys or your typing.* The byte sizes come from Rocky's own library: we measured ML-KEM-768 and X25519 with OpenSSL 3.5.9 on Rocky 10.3, and the same 1,216 and 1,120 bytes appear in the TLS handshakes of module 64. We did not capture an SSH packet trace.
 
 <figure class="cfig" markdown>
 <div class="cfig__art">
@@ -304,9 +306,7 @@ The figure shows the hybrid as two locks closed at once: ML-KEM and X25519 each 
 
     For the hybrid methods, K is SHA-256 of the ML-KEM secret followed by the X25519 secret (32 bytes each). An attacker who breaks only one of the two still faces a hash of something they cannot know.
 
-    SSH then derives six values from K and H, one per letter A to F: an IV and an encryption key for each direction, and an integrity key for each direction. The first H of a connection also becomes the **session ID**, which user-auth signs later. That is why a signature from one connection cannot be replayed in another.
-
-    The client and server can rekey during a long session. Rekeying runs a fresh exchange inside the existing pipe, so a long-lived connection does not use one key for days.
+    SSH then derives six values from K and H, one per letter A to F: an IV and an encryption key for each direction, and an integrity key for each direction. The first H of a connection also becomes the **session ID**, which user-auth signs later. That is why a signature from one connection cannot be replayed in another. Long sessions rekey with a fresh exchange inside the existing pipe.
 
 ### Reading the names
 
@@ -316,7 +316,7 @@ Every name in an SSH list packs several jobs together. Here are two real names f
 <span data-slot="kex" data-note="ML-KEM-768: the post-quantum KEM">mlkem768</span><span data-slot="kex" data-note="ECDH on NIST P-256: the classical half">nistp256</span>-<span data-slot="hash" data-note="joins the two secrets and hashes the exchange">sha256</span>
 </div>
 
-*Read as: the same hybrid idea as `mlkem768x25519-sha256`, but with the NIST curve P-256 as the classical half. The FIPS policy puts it first because it leaves Curve25519 out. Upstream OpenSSH does not ship it, so only Rocky's own build offers it.*
+*Read as: the same hybrid idea as `mlkem768x25519-sha256`, but with the NIST curve P-256 as the classical half. The FIPS policy puts it first because it leaves Curve25519 out. Upstream OpenSSH does not ship it: Rocky's build adds it, so it works only when both ends have that addition.*
 
 <div class="decode" role="group" aria-label="hmac-sha2-256-etm@openssh.com decoded">
 <span data-slot="mac" data-note="keyed hash: the MAC">hmac</span>-<span data-slot="hash" data-note="the hash inside it">sha2-256</span>-<span data-slot="mode" data-note="encrypt-then-MAC">etm</span><span data-slot="param" data-note="named by OpenSSH, not an IETF name">@openssh.com</span>
@@ -427,9 +427,7 @@ Use the decision tree when a setting "does nothing".
 
 ### The client: your settings win
 
-The client reads `/etc/ssh/ssh_config`, which includes `/etc/ssh/ssh_config.d/*.conf`. Rocky's `50-redhat.conf` there wraps the policy include in a `Match final all` block, which is evaluated last. Because the client also keeps the first value, `~/.ssh/config`, `ssh -o` and earlier drop-ins all beat the policy.
-
-That is convenient for one awkward device. It also means a single line in a user's `~/.ssh/config` can turn post-quantum key exchange off for that user without any admin noticing. `ssh -G HOST` is how you find out.
+The client reads `/etc/ssh/ssh_config`, which includes `/etc/ssh/ssh_config.d/*.conf`. Rocky's `50-redhat.conf` there wraps the policy include in a `Match final all` block, which is evaluated last. Because the client also keeps the first value, `~/.ssh/config`, `ssh -o` and earlier drop-ins all beat the policy. This is convenient for one awkward device. It also means a single line in a user's `~/.ssh/config` can turn post-quantum key exchange off for that user without any admin noticing. `ssh -G HOST` is how you find out.
 
 ### The clean way: a subpolicy scoped to SSH
 
@@ -485,14 +483,14 @@ The four base policies produce different SSH lists. These are the real lines fro
 
 <div class="matrix__src" markdown>
 
-- **mlkem768x25519-sha256**: the `KexAlgorithms` line of `opensshserver.config` under each policy. Re-check: `grep ^KexAlgorithms /etc/crypto-policies/back-ends/opensshserver.config`
-- **mlkem768nistp256-sha256**: the same line. The FIPS column was captured with the FIPS policy set, not in FIPS mode.
-- **mlkem1024nistp384-sha384**: the same line.
-- **curve25519-sha256**: the same line. The `@libssh.org` alias follows it everywhere it appears.
-- **ecdh-sha2-nistp256**: the same line; P-384 and P-521 follow it.
-- **diffie-hellman-group14-sha256**: the same line; `group-exchange-sha256`, `group16-sha512` and `group18-sha512` sit beside it.
-- **diffie-hellman-group14-sha1**: only in the LEGACY line, with `diffie-hellman-group-exchange-sha1`.
-- **sntrup761x25519-sha512**: absent from every generated file, `DEFAULT:TEST-PQ` included. `ssh -Q kex` lists it because the binary is built with it.
+- **`mlkem768x25519-sha256`**: the `KexAlgorithms` line of `opensshserver.config` under each policy. Re-check: `grep ^KexAlgorithms /etc/crypto-policies/back-ends/opensshserver.config`
+- **`mlkem768nistp256-sha256`**: the same line. The FIPS column was captured with the FIPS policy set, not in FIPS mode.
+- **`mlkem1024nistp384-sha384`**: the same line.
+- **`curve25519-sha256`**: the same line. The `@libssh.org` alias follows it everywhere it appears.
+- **`ecdh-sha2-nistp256`**: the same line; P-384 and P-521 follow it.
+- **`diffie-hellman-group14-sha256`**: the same line; `group-exchange-sha256`, `group16-sha512` and `group18-sha512` sit beside it.
+- **`diffie-hellman-group14-sha1`**: only in the LEGACY line, with `diffie-hellman-group-exchange-sha1`.
+- **`sntrup761x25519-sha512`**: absent from every generated file, `DEFAULT:TEST-PQ` included. `ssh -Q kex` lists it because the binary is built with it.
 
 </div>
 
@@ -503,11 +501,11 @@ The cipher and MAC lines change less. These are summaries of the same generated 
 | Policy | Ciphers | MACs | RequiredRSASize |
 |---|---|---|---|
 | LEGACY | DEFAULT's list plus `aes256-cbc` and `aes128-cbc` | as DEFAULT | 2048 |
-| DEFAULT | `aes256-gcm@openssh.com` first, then `chacha20-poly1305@openssh.com`, AES-CTR and AES-128-GCM | SHA-2 HMACs first, ETM before non-ETM; `hmac-sha1` still allowed | 2048 |
-| FUTURE | AES-256-GCM, ChaCha20-Poly1305, AES-256-CTR only | no SHA-1 | 3072 |
+| DEFAULT | `aes256-gcm@openssh.com` first, then `chacha20-poly1305@openssh.com`, AES-CTR and AES-128-GCM | `hmac-sha2-256-etm@openssh.com` first, every ETM MAC before the non-ETM ones; HMAC-SHA1 and UMAC still allowed | 2048 |
+| FUTURE | AES-256-GCM, ChaCha20-Poly1305, AES-256-CTR only | as DEFAULT without HMAC-SHA1 | 3072 |
 | FIPS | AES-GCM and AES-CTR only, no ChaCha20 | SHA-2 HMACs only, no UMAC | 2048 |
 
-`DEFAULT:NO-HMAC-SHA1`, new in 10.3, removes `hmac-sha1-etm@openssh.com` and `hmac-sha1` and nothing else. `GSSAPIKexAlgorithms` (Kerberos key exchange, see below) is present on DEFAULT and LEGACY and replaced by `GSSAPIKeyExchange no` on FUTURE and FIPS.
+`DEFAULT:NO-HMAC-SHA1`, new in 10.3, removes `hmac-sha1-etm@openssh.com` and `hmac-sha1` from SSH. Its one rule is not scoped, so it also drops HMAC-SHA1 from the TLS libraries; we saw that in the OpenSSL, GnuTLS and NSS files too. `GSSAPIKexAlgorithms` (Kerberos key exchange, see below) is present on DEFAULT and LEGACY and replaced by `GSSAPIKeyExchange no` on FUTURE and FIPS.
 
 <!-- ev: captures/be/{LEGACY,DEFAULT,FUTURE,FIPS,DEFAULT_NO-HMAC-SHA1,DEFAULT_TEST-PQ}/opensshserver.config, generated with update-crypto-policies --set | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
 !!! freshness "As of 2026-12-06 on Rocky 10.3"
@@ -521,7 +519,7 @@ The cipher and MAC lines change less. These are summaries of the same generated 
 
 This is the most important section of the module. SSH has two public-key jobs, and post-quantum changed only one of them.
 
-- **Key exchange is hybrid by default** since Rocky 10.1. A recording of today's session cannot be decrypted later by a large quantum computer, as long as ML-KEM holds.
+- **Key exchange is hybrid by default** since Rocky 10.1, whenever both ends support a hybrid. A recording of such a session cannot be decrypted later by a large quantum computer, as long as ML-KEM holds.
 - **Host keys and user keys are still classical.** They are ECDSA, Ed25519 or RSA. That is acceptable for now, because a signature only has to resist forgery at the moment you connect, not for years afterwards.
 
 ### What changed in each Rocky 10 release
@@ -531,7 +529,7 @@ The OpenSSH version is 9.9p1 on every Rocky 10 release, with fixes backported. W
 | Release | SSH key exchange on DEFAULT | FUTURE and FIPS | Other SSH changes |
 |---|---|---|---|
 | 10.0 | Classical: `curve25519-sha256` first. Post-quantum only as a preview package with `DEFAULT:TEST-PQ` | Classical | `sshd-session` split, no `sshd-auth` |
-| 10.1 | `mlkem768x25519-sha256` first, classical methods after it | FIPS: no SSH hybrid yet | `NO-PQ` subpolicy added as the off switch |
+| 10.1 | `mlkem768x25519-sha256` first, classical methods after it | FUTURE: the same hybrid first, classical still allowed. FIPS: no SSH hybrid yet | `NO-PQ` subpolicy added as the off switch |
 | 10.2 | Two NIST-curve hybrids added in second and third place | FUTURE: hybrids only. FIPS: `mlkem768nistp256-sha256` first | libssh gets the ML-KEM hybrids |
 | 10.3 | Unchanged from 10.2 | Unchanged from 10.2 | `NO-HMAC-SHA1` subpolicy added |
 
@@ -551,12 +549,12 @@ The hybrid costs bytes, not round trips. Here are the public parts each side sen
 
 | Piece | Bytes | Kind |
 |-------|------:|------|
-| `curve25519-sha256` client share | 32 | classic |
-| `ecdh-sha2-nistp256` client share | 65 | classic |
-| `mlkem768x25519-sha256` client share | 1,216 | hybrid |
-| `mlkem768x25519-sha256` server share | 1,120 | hybrid |
-| `mlkem768nistp256-sha256` client share | 1,249 | hybrid |
-| `mlkem1024nistp384-sha384` client share | 1,665 | hybrid |
+| Curve25519, client share | 32 | classic |
+| ECDH on P-256, client share | 65 | classic |
+| ML-KEM-768 + X25519, client share | 1,216 | hybrid |
+| ML-KEM-768 + X25519, server share | 1,120 | hybrid |
+| ML-KEM-768 + P-256, client share | 1,249 | hybrid |
+| ML-KEM-1024 + P-384, client share | 1,665 | hybrid |
 
 </div>
 
@@ -579,18 +577,15 @@ The rule "client's first choice that the server also lists" decides whether a co
 | Rocky 10.3, DEFAULT | Rocky 9, DEFAULT | `curve25519-sha256` | No |
 | Rocky 10.3, FIPS | Rocky 10.3, FIPS | `mlkem768nistp256-sha256` | Yes, hybrid |
 | Rocky 10.3, FIPS | Upstream OpenSSH 10.x | `ecdh-sha2-nistp256` | No: upstream lacks the NIST hybrids |
-| Upstream OpenSSH 10.x | Rocky 10.3, DEFAULT | `mlkem768x25519-sha256` | Yes, hybrid |
 | Rocky 10.3, FUTURE | Rocky 9, DEFAULT | none | Refused: "no matching key exchange method found" |
 
-The FIPS row surprises people: a FIPS client talking to a non-Rocky server gets classical key exchange, because the hybrid it prefers exists only in Rocky's build.
+The FIPS row surprises people: a FIPS client talking to a plain upstream OpenSSH server gets classical key exchange, because the NIST-curve hybrids it prefers are not in upstream OpenSSH.
 
 ### Will anyone warn you?
 
-[[state:hybrid]]
+[[promise:agreement]]
 
-Not your Rocky client. OpenSSH added a warning in version 10.1, and Rocky 10 has 9.9p1 without it. So a Rocky 10 client connecting to a Rocky 9 server is silent, and the session is classical.
-
-Newer clients do warn when the server offers no post-quantum method: any client built from OpenSSH 10.1 or later. They will warn about your Rocky 9 servers, Rocky 10.0 servers that were never updated, and Rocky 10 servers set to `DEFAULT:NO-PQ`.
+Not your Rocky client. OpenSSH added a warning in version 10.1, and Rocky 10 has 9.9p1 without it. So a Rocky 10 client connecting to a Rocky 9 server is silent, and the session is classical. Newer clients do warn when the server offers no post-quantum method: any client built from OpenSSH 10.1 or later. They will warn about your Rocky 9 servers, Rocky 10.0 servers that were never updated, and Rocky 10 servers set to `DEFAULT:NO-PQ`.
 
 <!-- ev: OpenSSH 10.1 release notes and openssh.com post-quantum page via research dossier; Rocky 10 openssh 9.9p1 patch list has no such option | stated | not captured, 2026-12-06 -->
 !!! evidence "Stated by the project: OpenSSH 10.1 warns about non-post-quantum key exchange"
@@ -684,7 +679,7 @@ Are you sure you want to continue connecting (yes/no/[fingerprint])?
 
 <div class="step" data-title="Next visit: the face matches" markdown>
 
-The server presents the same key. It matches the notebook, so there is no prompt at all. `ssh -v` shows a line starting `Host 'web01' is known and matches`.
+The server presents the same key. It matches the notebook, so there is no prompt at all. `ssh -v` shows a line containing `Host 'web01' is known and matches`.
 
 </div>
 
@@ -696,9 +691,9 @@ The same name now shows a different key. Either the server was rebuilt or someon
 
 </div>
 
-The prompt above is illustrative: the format is OpenSSH's, the fingerprint belongs to a key we generated for this page. Your prompt may name ECDSA rather than ED25519. The policy does not set the client's host key order (you counted zero `HostKeyAlgorithms` lines in the drill), so the type comes from OpenSSH's built-in order and from what `known_hosts` already holds. Read which type the prompt names, and compare the fingerprint of that type.
+In words: the first visit writes the server's key into `known_hosts`, a later visit with the same key passes in silence, and a different key under the same name stops the connection.
 
-For automation, `-o StrictHostKeyChecking=accept-new` accepts unknown keys silently but still refuses changed ones. That is much safer than `StrictHostKeyChecking=no`, which accepts anything.
+The prompt above is illustrative: the format is OpenSSH's, the fingerprint belongs to a key we generated for this page. Your prompt may name ECDSA rather than ED25519. The policy does not set the client's host key order (you counted zero `HostKeyAlgorithms` lines in the drill), so the type comes from OpenSSH's built-in order and from what `known_hosts` already holds. Read which type the prompt names, and compare the fingerprint of that type. For automation, `-o StrictHostKeyChecking=accept-new` accepts unknown keys silently but still refuses changed ones. That is much safer than `StrictHostKeyChecking=no`, which accepts anything.
 
 ### A fingerprint is just a hash
 
@@ -761,13 +756,13 @@ The name `ssh-rsa` causes endless confusion. As a **key type**, it is the label 
 
 <div class="quiz" data-answer="3" markdown>
 
-An old appliance only accepts `ssh-rsa` (SHA-1) signatures. Which Rocky 10 setting brings them back?
+An old appliance only accepts `ssh-rsa` (SHA-1) signatures. Does any Rocky 10 base policy bring them back?
 
-- `update-crypto-policies --set LEGACY`
-- Nothing: SHA-1 is gone from the OpenSSH binary
-- No base policy: you would need a custom subpolicy or an early drop-in, and you should replace the appliance instead
+- Yes, `LEGACY`
+- Yes, `DEFAULT:NO-PQ`
+- No base policy does, LEGACY included, so plan to replace or isolate the appliance
 
-Right. LEGACY on Rocky 10 re-enables CBC ciphers and SHA-1 key exchange for SSH, but never SHA-1 signatures. We counted `ssh-rsa` in the generated LEGACY server file on Rocky 10.3: zero.
+Right. LEGACY on Rocky 10 re-enables CBC ciphers and SHA-1 key exchange for SSH, but never SHA-1 signatures. We counted `ssh-rsa` in the generated LEGACY server and client files on Rocky 10.3: zero in both. Forcing SHA-1 signatures back would take a custom subpolicy that we have not tested.
 
 </div>
 
@@ -818,7 +813,7 @@ A key in `authorized_keys` is a key you copied to one server. With 500 servers a
 <div class="cfig__art">
 --8<-- "includes/crypto/m65-badges.svg"
 </div>
-<figcaption markdown>One CA signs user keys and host keys. The server trusts the user CA (`TrustedUserCAKeys`); the client trusts the host CA (`@cert-authority`).</figcaption>
+<figcaption markdown>One signing desk with two CA keys, one for users and one for hosts. The server trusts the user CA (`TrustedUserCAKeys`); the client trusts the host CA (`@cert-authority`).</figcaption>
 </figure>
 
 The figure shows two flows that cross. Your user certificate travels to the server, which checks it against the user CA key named by `TrustedUserCAKeys`. The server's host certificate travels to you, and your client checks it against an `@cert-authority` line in `known_hosts`.
@@ -1010,7 +1005,7 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 
         1. The policy's server file. This line is the one we captured on 10.3.
         2. The client's view. `hostkeyalgorithms` here is OpenSSH's built-in order, not the policy's.
-        3. The server's view. It should match the first command exactly.
+        3. The server's view. The algorithm lists should match the first command's, with lower-case keywords.
 
     3. Used:
 
@@ -1019,9 +1014,6 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         ```
 
     **Check your work:** `sntrup761x25519-sha512` appears in step 1 and nowhere in steps 2 and 3. Step 3 names `mlkem768x25519-sha256` and `aes256-gcm@openssh.com` with `MAC: <implicit>`.
-
-    ??? success "What just happened?"
-        You walked down the funnel. The binary supports more than the policy allows, and the connection used the client's first choice that the server also allowed. Only step 3 is evidence of what happened on the wire.
 
     **Clean up:** nothing changed. Keep the output for your dossier.
 
@@ -1055,7 +1047,7 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 
         1. Now `ciphers aes256-ctr`. `sshd -T` reads the files fresh; the running daemon would need a reload to use it.
 
-    3. Extension: remove the drop-in and get the same kind of change from the rulebook. Create `/etc/crypto-policies/policies/modules/SSH-NO-CHACHA.pmod` as shown in "The clean way" above, run `sudo update-crypto-policies --set DEFAULT:SSH-NO-CHACHA`, then `sudo sshd -T | grep '^ciphers '`.
+    3. Extension: remove the drop-in with `sudo rm /etc/ssh/sshd_config.d/10-test.conf` and get the same kind of change from the rulebook. Create `/etc/crypto-policies/policies/modules/SSH-NO-CHACHA.pmod` as shown in "The clean way" above, run `sudo update-crypto-policies --set DEFAULT:SSH-NO-CHACHA`, then `sudo sshd -T | grep '^ciphers '`.
 
     **Check your work:** step 1 shows the policy list, step 2 shows only `aes256-ctr`, step 3 shows the policy list without `chacha20-poly1305@openssh.com`.
 
@@ -1081,20 +1073,20 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         for f in /etc/ssh/ssh_host_*_key.pub; do sudo ssh-keygen -lf "$f"; done
         ```
 
-    2. On `vm1`, connect once and compare the prompt's fingerprint with step 1 before you type `yes`. Note which key type the prompt names.
-
-    3. On `vm2`, replace the host keys, as a reinstall would:
+    2. On `vm1`, run `ssh vm2` once and compare the prompt's fingerprint with step 1 before you type `yes`. Note which key type it names. Then, on `vm2`, replace the host keys, as a reinstall would:
 
         ```bash
         sudo rm /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
         sudo ssh-keygen -A  # (1)!
+        sudo restorecon -v /etc/ssh/ssh_host_*  # (2)!
         sudo systemctl restart sshd
         for f in /etc/ssh/ssh_host_*_key.pub; do sudo ssh-keygen -lf "$f"; done
         ```
 
         1. Creates every missing default host key type. Rocky's `sshd-keygen@` units do the same at first boot.
+        2. Gives the new files the SELinux label sshd expects, in case they were created with the wrong one.
 
-    4. On `vm1`, run `ssh vm2` and read the banner. Then resolve it:
+    3. On `vm1`, run `ssh vm2` and read the banner. Then resolve it:
 
         ```bash
         ssh-keygen -F vm2  # (1)!
@@ -1104,10 +1096,10 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         ```
 
         1. The old entry and its line number.
-        2. The new keys as fingerprints. Compare them with step 3's console output, not with each other.
+        2. The new keys as fingerprints. Compare them with step 2's console output, not with each other.
         3. Removes the old entry. `known_hosts.old` keeps a backup.
 
-    **Check your work:** the fingerprints from `ssh-keyscan` match `vm2`'s console, and the second `ssh vm2 true` asks once and then succeeds silently on the next run.
+    **Check your work:** the fingerprints from `ssh-keyscan` match `vm2`'s console output from step 2. After `ssh-keygen -R`, `ssh vm2 true` asks once, and the next run is silent.
 
     ??? success "What just happened?"
         You played both the rebuild and the careful admin. The client cannot tell a rebuild from an attack; only a fingerprint fetched through another channel can. That is the unknown box of this module.
@@ -1186,10 +1178,8 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 
         ```bash
         ssh-add -t 1h ~/.ssh/id_ed25519
-        ssh-add -l  # (1)!
+        ssh-add -l
         ```
-
-        1. One line per key: size, fingerprint, comment, type.
 
     3. Reach `target` through `jump`, with no forwarding:
 
@@ -1209,7 +1199,7 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 |---|---|---|
 | A `Ciphers` line in `50-` or `60-` does nothing | `40-redhat-crypto-policies.conf` set it first | Use `10-` to `39-`, or a subpolicy; prove with `sudo sshd -T` |
 | A user turned PQ off without telling anyone | A `KexAlgorithms` line in `~/.ssh/config`; the client reads the policy last | `ssh -G HOST` shows the effective list |
-| FIPS client to a non-Rocky server is classical | NIST-curve hybrids exist only in Rocky's build | Accept it, or use a Rocky server; check with `ssh -v` |
+| FIPS client to an upstream OpenSSH server is classical | The NIST-curve hybrids are not in upstream OpenSSH | Accept it, or use a Rocky server; check with `ssh -v` |
 | Old RSA key silently not offered | `RequiredRSASize 2048` on both ends | `ssh-keygen -t ed25519` |
 | `StrictHostKeyChecking=no` in scripts | Fixing a first-use prompt the dangerous way | `accept-new`, a trusted `known_hosts`, or host certificates |
 | `ssh -A` to a shared jump host | Root there can use your agent | `ssh -J`, or `ssh-add -h` constraints |
@@ -1296,6 +1286,22 @@ With `-A`, root on the remote host can use your agent while you are connected. W
 
 </div>
 
+<div class="card" markdown>
+
+Which SSH key exchange does the `FIPS` policy put first on Rocky 10.2 and 10.3, and why not `mlkem768x25519-sha256`?
+
+`mlkem768nistp256-sha256`. FIPS leaves X25519 out, so its hybrids use the NIST curves P-256 and P-384.
+
+</div>
+
+<div class="card" markdown>
+
+What do `DEFAULT:NO-PQ` and `FUTURE:NO-PQ` do to SSH key exchange?
+
+`DEFAULT:NO-PQ` drops the three hybrids and starts at `curve25519-sha256`. `FUTURE:NO-PQ` leaves no `KexAlgorithms` line at all, so the policy stops controlling SSH key exchange. Avoid it.
+
+</div>
+
 </div>
 
 ## Recap
@@ -1306,14 +1312,13 @@ With `-A`, root on the remote host can use your agent while you are connected. W
     - On Rocky 10 the crypto policy decides SSH's lists. Server overrides must sort before `40-redhat-crypto-policies.conf`; on the client, user config wins because the policy is read last. A `@SSH`-scoped subpolicy is the clean fleet-wide change.
     - Key exchange is a post-quantum hybrid by default since Rocky 10.1 (`mlkem768x25519-sha256`), with NIST-curve hybrids from 10.2 and first on FIPS. FUTURE allows only hybrids. sntrup761 is compiled in and never allowed. Rocky's 9.9p1 client never warns when a session is classical.
     - Host and user keys are still classical. OpenSSH 9.9p1 has no post-quantum key type, and post-quantum SSH signatures are still drafts.
-    - Host keys are trusted on first use. Compare fingerprints out of band, use `accept-new` for automation, and host certificates for fleets.
-    - RSA keys work with SHA-2 signatures and at least 2048 bits; the SHA-1 `ssh-rsa` signature is gone from every policy.
+    - Host keys are trusted on first use: compare fingerprints out of band, use `accept-new` for automation and host certificates for fleets. RSA keys still work with SHA-2 signatures and at least 2048 bits.
     - Agents sign, they do not hand out keys. Prefer `ssh -J` to `ssh -A`, and limit keys with `ssh-add -t` and `-h`.
 
 !!! unknown "What nobody outside the project can tell you"
     - The fingerprint a host *should* have. No file, scanner or policy can tell you that. Only a channel you already trust can: the server's console, your inventory system, or a signed host certificate.
-    - Which host key type a Rocky 10.3 client stores on first contact with a Rocky 10.3 server. The policy does not set the client's order, and we could not run ssh to see it.
-    - Not tested by us: every `ssh`, `sshd`, `ssh-keygen`, `ssh-add` and `ssh-keyscan` command on this page (the 10.3 container image has no OpenSSH), anything on a VM booted with `fips=1`, a real OpenSSH 10.1 client's warning, and what sshd negotiates under `FUTURE:NO-PQ`. The policy files, the subpolicy, the changelog and the key sizes were captured on Rocky 10.3.
+    - When Rocky's OpenSSH will offer post-quantum host and user keys. The IETF drafts are not finished and no OpenSSH release has them. Not public.
+    - Not tested by us: every `ssh`, `sshd`, `ssh-keygen`, `ssh-add` and `ssh-keyscan` command on this page (the 10.3 container image has no OpenSSH), which host key type a Rocky 10.3 client stores on first contact with a Rocky 10.3 server, anything on a VM booted with `fips=1`, a real OpenSSH 10.1 client's warning, and what sshd negotiates under `FUTURE:NO-PQ`. The policy files, the subpolicy, the changelog and the key sizes were captured on Rocky 10.3.
 
 ## Go deeper
 

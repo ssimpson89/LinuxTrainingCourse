@@ -124,6 +124,18 @@ nav:
       - '51 · Build Your Own Install Media': 51-build-your-own-install-media.md
       - '52 · Capstone: MyOrg Lab': 52-capstone-myorg-lab.md
       - '53 · Field Exam': 53-field-exam.md
+  - 'Locks, Keys and Proof':
+      - 'Start here: locks, keys and proof': series-locks-keys-and-proof.md
+      - '60 · Four Promises and One Key Cutter': 60-four-promises-hashes-and-randomness.md
+      - '61 · Locking the Data': 61-symmetric-ciphers-and-aead.md
+      - '62 · Strangers Agree on a Secret': 62-key-exchange-kems-and-signatures.md
+      - "63 · Rocky's Crypto Stack": 63-rockys-crypto-stack.md
+      - '64 · TLS Under the Hood': 64-tls-under-the-hood.md
+      - '65 · SSH Under the Hood': 65-ssh-under-the-hood.md
+      - '66 · The Algorithm Catalog': 66-the-algorithm-catalog.md
+      - '67 · The Quantum Threat and the New Maths': 67-the-quantum-threat-and-pqc.md
+      - '68 · Post-Quantum on Rocky': 68-post-quantum-on-rocky.md
+      - '69 · House of Locks and Capstone': 69-house-of-locks-and-capstone.md
 
 markdown_extensions:
   - tables

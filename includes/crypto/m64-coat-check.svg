@@ -19,7 +19,7 @@
 <path d="M326 92h-296M38 87l-8 5 8 5"/>
 <rect class="hatch" x="150" y="82" width="40" height="20" rx="3" fill="url(#m64-coat-check-hatch)"/>
 <rect class="hatch" x="196" y="82" width="40" height="20" rx="3" fill="url(#m64-coat-check-hatch)"/>
-<text x="60" y="122">certificate, then tickets</text>
+<text x="40" y="76">certificate, then tickets</text>
 </g>
 <g class="muted" data-show="3-">
 <path class="wire" d="M26 140h300"/>

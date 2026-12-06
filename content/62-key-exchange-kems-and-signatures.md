@@ -315,13 +315,13 @@ A **KEM** (key encapsulation mechanism) reaches the same result as an exchange, 
 
 <div class="step" data-title="Hand out an open padlock" markdown>
 
-Bob makes a fresh ML-KEM-768 key pair. He keeps the private key and sends the encapsulation key, 1,184 bytes, to Alice. Eve sees it, which is fine: it only closes.
+Alice, the client, makes a fresh ML-KEM-768 key pair. She keeps the private key and sends the encapsulation key, 1,184 bytes, to Bob, the server. Eve sees it, which is fine: it only closes. In TLS 1.3 and in SSH the client is the one that hands out the padlock.
 
 </div>
 
 <div class="step" data-title="Seal a fresh secret" markdown>
 
-Alice's library makes a fresh random 32-byte secret and encapsulates it with Bob's padlock. Out comes a 1,088-byte ciphertext: the sealed box.
+Bob's library makes a fresh random 32-byte secret and encapsulates it with Alice's padlock. Out comes a 1,088-byte ciphertext: the sealed box.
 
 </div>
 
@@ -333,7 +333,7 @@ The ciphertext crosses the wire. Eve now holds the padlock and the sealed box, a
 
 <div class="step" data-title="Open it with the private key" markdown>
 
-Bob decapsulates the ciphertext with his private key and gets the same 32-byte secret. Both sides now share it, and it never crossed the wire in the clear.
+Alice decapsulates the ciphertext with her private key and gets the same 32-byte secret. Both sides now share it, and it never crossed the wire in the clear.
 
 </div>
 
@@ -345,12 +345,12 @@ Rocky's default runs an X25519 exchange and an ML-KEM-768 encapsulation in the s
 
 </div>
 
-The scene shows an open padlock sent from server to client, a fresh secret sealed into a box with it, the box sent back, the server opening it with the private key, and finally two locks side by side whose secrets HKDF joins into one key.
+The scene shows an open padlock sent from client to server, a fresh secret sealed into a box with it, the box sent back, the client opening it with the private key, and finally two locks side by side whose secrets HKDF joins into one key.
 
 !!! analogy "Think of it like a locked box in an envelope"
     You mail a stranger an open padlock. They put a freshly cut key in a small box, snap your padlock on it, and mail it back. The postman handled both the padlock and the box and still has no key.
 
-    **Where it breaks:** with real padlocks the sender could look inside the box later. With ML-KEM, the sender chose the secret, so the sender knows it, which is the point. What the analogy hides is that nothing here proves who mailed the padlock. As with Diffie-Hellman, a signature has to cover the exchange.
+    **Where it breaks:** a real padlock can be cut, and the postman could swap your padlock for his own on the way out. ML-KEM has no known way to cut the lock, classical or quantum. The swap, though, is just as possible as in the paint scene: nothing here proves who mailed the padlock. As with Diffie-Hellman, a signature has to cover the exchange.
 
 ### Exchange and KEM side by side
 
@@ -421,12 +421,12 @@ Right. The client holds the padlock, so it sends an encapsulation key, plus its 
 ### What Rocky does with hybrids, release by release
 
 !!! version "Rocky 10.0 to 10.3"
-    - **10.0:** OpenSSL 3.2, with no ML-KEM in the main library. Post-quantum key exchange existed only as a preview package with the `TEST-PQ` subpolicy. SSH's DEFAULT exchange list started with `curve25519-sha256`.
+    - **10.0:** OpenSSL 3.2, with no ML-KEM in the main library. Post-quantum key exchange was a Technology Preview: extra preview packages plus the `TEST-PQ` subpolicy. DEFAULT offered no hybrid exchange in TLS or SSH.
     - **10.1:** OpenSSL 3.5 brought ML-KEM, ML-DSA and SLH-DSA into the default provider. LEGACY, DEFAULT and FUTURE turned the hybrids on and put them first: `X25519MLKEM768` in TLS, `mlkem768x25519-sha256` in SSH. ML-DSA entered the TLS signature lists. The `NO-PQ` subpolicy appeared as the off switch.
     - **10.2:** FUTURE became TLS 1.3 only and accepts only hybrid groups and hybrid SSH exchanges. SSH gained two hybrids on NIST curves, `mlkem768nistp256-sha256` and `mlkem1024nistp384-sha384`, which the FIPS policy uses because it leaves out Curve25519.
     - **10.3:** no change to the exchange and signature defaults shown in this module. Every policy line here was read on 10.3.
 
-    Signatures moved far less: SSH host and user keys are classical on every 10.x release, and certificates almost always are. The two NIST-curve SSH hybrids are Rocky additions that upstream OpenSSH does not ship, so a non-Rocky client will not offer them.
+    Signatures moved far less: SSH host and user keys are classical on every 10.x release, and certificates almost always are. The two NIST-curve SSH hybrids are downstream additions in Rocky's OpenSSH 9.9p1 that upstream OpenSSH does not ship, so most non-Rocky clients will not offer them.
 
 !!! freshness "As of 2026-12-06 on Rocky 10.3"
     Hybrid exchange is on by default in TLS and SSH; signatures are classical in practice. This changes with `crypto-policies` updates, typically at a minor release. Volatility: medium.
@@ -487,11 +487,11 @@ Verification is a yes-or-no check that needs three inputs: the message as receiv
 
 | Algorithm | Signature size (captured) | Where it shows up | Quantum status |
 |---|---:|---|---|
-| RSA-2048 with PSS or PKCS#1 v1.5 | 256 bytes | Most web certificates, Rocky's package signatures | Classical |
+| RSA-2048 with PSS or PKCS#1 v1.5 | 256 bytes | Most web certificates (Rocky's package key is RSA-4096, so its signatures are 512 bytes) | Classical |
 | ECDSA P-256 | 70 to 72 bytes (DER) | SSH host keys (first in Rocky's list), many certificates | Classical |
 | Ed25519 | 64 bytes | SSH user keys (the common choice), some host keys | Classical |
 | ML-DSA-65 | 3,309 bytes | Allowed in Rocky's TLS signature lists; test certificates | Post-quantum |
-| SLH-DSA-SHA2-128s | 7,856 bytes | Allowed for package-signing tools in Rocky's policy; rare elsewhere | Post-quantum |
+| SLH-DSA-SHA2-128s | 7,856 bytes | Rare. Rocky 10.3's OpenPGP policy for RPM allows the SHAKE variant of the same size (`slhdsa128s`); no Rocky package uses it | Post-quantum |
 
 Two RSA details matter in practice. TLS 1.3 accepts only **PSS** padding for RSA signatures in the handshake (`rsa_pss_rsae_*`), and SSH uses `rsa-sha2-256` or `rsa-sha2-512`, never the old SHA-1 `ssh-rsa`. And RSA keys below 2048 bits are refused by every Rocky 10 policy (`RequiredRSASize 2048` in the SSH back-end), with FUTURE asking for 3072.
 
@@ -832,7 +832,7 @@ SignatureAlgorithms = ?mldsa44:?mldsa65:?mldsa87:?ECDSA+SHA256:?ECDSA+SHA384:?EC
 
 </div>
 
-<div class="task" data-match="python3 -c .*kx-rsa.*" data-hint="python3 -c 'import ssl; print(sum(c[&quot;kea&quot;] == &quot;kx-rsa&quot; for c in ssl.create_default_context().get_ciphers()))'" markdown>
+<div class="task" data-expect="python3 -c 'import ssl; print(sum(c[&quot;kea&quot;] == &quot;kx-rsa&quot; for c in ssl.create_default_context().get_ciphers()))'" data-match="python3 -c .*kx-rsa.*" data-hint="Use Python's ssl module: count the entries of ssl.create_default_context().get_ciphers() whose kea field is kx-rsa." markdown>
 
 **Step 4.** Count the allowed TLS suites that use RSA key transport.
 
@@ -871,10 +871,10 @@ Post-quantum keys and signatures are much bigger than the elliptic-curve ones th
 
 *The post-quantum exchange pieces are about 35 times bigger than X25519's, but each still fits in one TCP segment. Post-quantum signatures are bigger again, which is one reason they are arriving more slowly: a certificate chain carries several of them.*
 
-The hybrid made Rocky's default ClientHello three times bigger, 512 to 1,534 bytes in our capture, and it no longer fits in one typical TCP segment. It is still one round trip, and a handful of extra bytes on a connection that then moves megabytes is a cheap insurance policy.
+The hybrid made Rocky's default ClientHello three times bigger, 512 to 1,534 bytes in our capture, and it no longer fits in one typical TCP segment. It is still one round trip, and about one extra kilobyte on a connection that then moves megabytes is a cheap insurance policy.
 
-<!-- ev: m62cap cap1.py (EVP_PKEY_get_security_bits for each key type) | observed | rockylinux/rockylinux:10.3 container, OpenSSL 3.5.9, 2026-12-06 -->
-<div class="barchart" data-scale="linear" data-max="256" data-unit="bits of security" data-mark="112|DEFAULT's stated floor" data-overlay="Show a large quantum computer" data-title="Public-key algorithms on one scale" markdown>
+<!-- ev: m62cap cap1.py and cap6.py (EVP_PKEY_get_security_bits for each key type; cap6 adds Ed25519) | observed | rockylinux/rockylinux:10.3 container, OpenSSL 3.5.9, 2026-12-06 -->
+<div class="barchart" data-scale="linear" data-max="256" data-unit="bits of security" data-mark="112|DEFAULT's minimum (security level 2)" data-overlay="Show a large quantum computer" data-title="Public-key algorithms on one scale" markdown>
 
 | Algorithm | Bits of security | Kind | Large quantum computer |
 |-----------|-----------------:|------|------------------------|
@@ -889,9 +889,9 @@ The hybrid made Rocky's default ClientHello three times bigger, 512 to 1,534 byt
 
 </div>
 
-*Every classical public-key algorithm here sits at or above DEFAULT's 112-bit floor today, and a large quantum computer running Shor's algorithm would break every one of them at any key size. ML-KEM and ML-DSA are rated by NIST's category 3, roughly AES-192 strength, and are designed to hold against that computer.*
+*Every classical public-key algorithm here sits at or above DEFAULT's 112-bit floor today, and a large quantum computer running Shor's algorithm would break every one of them at any key size. ML-KEM-768 and ML-DSA-65 are in NIST's security category 3, roughly AES-192 strength, and are designed to hold against that computer.*
 
-The bits are the values Rocky's OpenSSL itself reports for each key type, on the same scale as the symmetric chart in module 61.
+The public-key bits are the values Rocky's OpenSSL itself reports for each key type. AES-256 is shown at its key length, on the same scale as the symmetric chart in module 61.
 
 ## Worked stories
 
@@ -899,7 +899,7 @@ The bits are the values Rocky's OpenSSL itself reports for each key type, on the
 
 **Symptom.** A web server's private key turns up in a leaked backup in 2026. The security team asks: is all the traffic we exchanged with that server in 2025 now readable by whoever has the key and a recording?
 
-**Evidence.** Two servers used that key in 2025. One is a Rocky 10 server on DEFAULT. On it, the Python one-liner from the terminal above prints `0` suites with RSA key transport, and every TLS 1.3 handshake on DEFAULT negotiates `X25519MLKEM768`. The other is an old Rocky 9 host on DEFAULT, where TLS 1.2 suites such as `AES256-GCM-SHA384` were still allowed, and its access logs (if they record the cipher) show a few old clients that negotiated one.
+**Evidence.** Two servers used that key in 2025. One is a Rocky 10 server on DEFAULT. On it, the Python one-liner from the terminal above prints `0` suites with RSA key transport, so every session used an ephemeral exchange: `X25519MLKEM768` with up-to-date clients, classical ECDHE with older ones. The other is an old Rocky 9 host on DEFAULT, where TLS 1.2 suites such as `AES256-GCM-SHA384` were still allowed, and its access logs (if they record the cipher) show a few old clients that negotiated one.
 
 **Reasoning.** On the Rocky 10 server every session used an ephemeral exchange. The leaked key only ever signed, so a recording stays sealed. On the Rocky 9 host, any session that used RSA key transport had its session secret encrypted to that key: those recordings open. Sessions there that used `ECDHE-…` suites are forward secret and stay sealed.
 
@@ -917,10 +917,10 @@ The bits are the values Rocky's OpenSSL itself reports for each key type, on the
 
 **Fix.** Put the server back on DEFAULT (`sudo update-crypto-policies --set DEFAULT`, then restart the service), which keeps the hybrid first and a classical fallback. Or update the agent to a library with ML-KEM. FUTURE is for testing what a post-quantum-only world breaks, which is what it just did.
 
-**Check.** The same pair, with the server back on DEFAULT, completed the handshake in our capture: the classical client got `X25519`, and a DEFAULT client still got `X25519MLKEM768`.
+**Check.** The same pair, with the server back on DEFAULT, completed the handshake in our capture: the classical client got `X25519`, and a DEFAULT client still got `X25519MLKEM768`. Both runs are in the evidence box below.
 
-<!-- ev: m62cap cap4.sh and peer.py (server and client processes on different policies via OPENSSL_CONF) | observed | rockylinux/rockylinux:10.3 container, Python ssl over OpenSSL 3.5.9, localhost, 2026-12-06 -->
-!!! evidence "Observed: a classical client and a hybrid server fall back without an error"
+<!-- ev: m62cap cap4.sh, cap5.sh and peer.py (server and client processes on different policies via OPENSSL_CONF) | observed | rockylinux/rockylinux:10.3 container, Python ssl over OpenSSL 3.5.9, localhost, 2026-12-06 -->
+!!! evidence "Observed: FUTURE refuses a classical peer; DEFAULT falls back without an error"
     **Seen on:** Rocky 10.3 official container, Python 3.12 `ssl` over OpenSSL 3.5.9, 2026-12-06. One process used the system policy, the other an OpenSSL config that loads the captured `DEFAULT:NO-PQ` back-end file.
 
     ```text
@@ -929,11 +929,13 @@ The bits are the values Rocky's OpenSSL itself reports for each key type, on the
     server error: SSLError(1, '[SSL: NO_SUITABLE_KEY_SHARE] no suitable key share (_ssl.c:999)')
     == server DEFAULT:NO-PQ, client DEFAULT
     client: handshake ok TLSv1.3 TLS_AES_256_GCM_SHA384 group X25519
+    == server DEFAULT, client DEFAULT:NO-PQ
+    client: handshake ok TLSv1.3 TLS_AES_256_GCM_SHA384 group X25519
     == server DEFAULT, client DEFAULT
     client: handshake ok TLSv1.3 TLS_AES_256_GCM_SHA384 group X25519MLKEM768
     ```
 
-    The middle case matters most in daily life. A Rocky 10.3 client talking to a server without ML-KEM silently uses its fallback X25519 share. Nothing fails and nothing warns, so only the negotiated group tells you whether a connection was hybrid.
+    The two middle cases matter most in daily life. When either side lacks ML-KEM, a DEFAULT peer silently settles on X25519. Nothing fails and nothing warns, so only the negotiated group tells you whether a connection was hybrid.
 
     **Check it yourself:** [module 68](68-post-quantum-on-rocky.md) checks the negotiated group against real servers.
 

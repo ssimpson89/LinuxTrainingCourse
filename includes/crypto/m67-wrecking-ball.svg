@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 236" role="img" aria-labelledby="m67-wrecking-ball-title m67-wrecking-ball-desc">
+<title id="m67-wrecking-ball-title">Shor is a wrecking ball, Grover is a faster lockpick</title>
+<desc id="m67-wrecking-ball-desc">Left: a brick wall labelled public-key wall, standing for RSA and elliptic curves. Right: a door with a pin lock labelled symmetric door, standing for AES-128. Step 2: a wrecking ball swings into the wall and cracks it, inside a red ring with the words Shor breaks. Step 3: a lockpick works at the door lock, inside a red ring with the words Grover weakens. Step 4: a new wall made of a grid of points, labelled lattice, holds; the door gets a longer key, AES-256, and holds.</desc>
+<g class="muted">
+<text x="8" y="18">public-key wall</text>
+<text x="352" y="18" text-anchor="end">symmetric door</text>
+</g>
+<g class="ink" data-show="1-" data-hl="1">
+<rect x="16" y="32" width="128" height="104"/>
+<path d="M16 58h128M16 84h128M16 110h128M48 32v26M96 32v26M32 58v26M80 58v26M128 58v26M48 84v26M96 84v26M32 110v26M80 110v26M128 110v26"/>
+<text x="24" y="160">RSA, ECC</text>
+<rect x="232" y="32" width="96" height="104" rx="4"/>
+<rect x="262" y="66" width="36" height="34" rx="3"/>
+<path d="M270 66v-8M278 66v-12M286 66v-6M294 66v-10"/>
+<circle cx="280" cy="84" r="4"/>
+<text x="240" y="160">AES-128</text>
+</g>
+<g class="q-risk" data-show="2-" data-hl="2">
+<path d="M200 0L166 74"/>
+<circle cx="158" cy="88" r="16"/>
+<path class="draw" pathLength="1" d="M140 70l-20 14 12 10-22 16 10 12"/>
+<ellipse cx="80" cy="84" rx="74" ry="62"/>
+<text x="24" y="180">Shor breaks</text>
+</g>
+<g class="q-risk" data-show="3-" data-hl="3">
+<path class="draw" pathLength="1" d="M200 128L274 88"/>
+<path d="M274 88l6-2"/>
+<ellipse cx="280" cy="84" rx="56" ry="62"/>
+<text x="240" y="180">Grover weakens</text>
+</g>
+<g class="q-ok" data-show="4" data-hl="4">
+<rect x="16" y="196" width="60" height="34"/>
+<g class="solid">
+<circle cx="26" cy="204" r="2"/>
+<circle cx="44" cy="206" r="2"/>
+<circle cx="62" cy="208" r="2"/>
+<circle cx="30" cy="222" r="2"/>
+<circle cx="48" cy="224" r="2"/>
+<circle cx="66" cy="226" r="2"/>
+</g>
+<text x="86" y="218">lattice: holds</text>
+<circle cx="242" cy="213" r="7"/>
+<path d="M249 213h24M265 213v6M271 213v6"/>
+<text x="280" y="218">AES-256</text>
+</g>
+</svg>

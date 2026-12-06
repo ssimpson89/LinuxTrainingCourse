@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" role="img" aria-labelledby="landing-glyphs-title landing-glyphs-desc">
+<title id="landing-glyphs-title">How to read the drawings in this series</title>
+<desc id="landing-glyphs-desc">The client stands on the left and the server on the right. The observer, Eve, is an eye on the dashed wire in the middle. Time flows down. Row one: a filled dot on each side is a secret, and it stays home. Row two: an outlined dot is a public value, and it may cross the wire. Row three: a hatched box is ciphertext, and it crosses the wire as noise. The footer says nothing filled crosses the wire.</desc>
+<defs>
+<pattern id="landing-glyphs-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-secrecy" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="ink">
+<text x="30" y="24">client</text>
+<text x="282" y="24">server</text>
+</g>
+<g class="muted">
+<path d="M164 18q16-14 32 0q-16 14-32 0z"/>
+<circle cx="180" cy="18" r="4"/>
+<text x="202" y="46">Eve</text>
+<path d="M12 44v150"/>
+<path d="M6 184l6 12 6-12"/>
+<text x="4" y="216">time</text>
+</g>
+<path class="wire" d="M180 36v170"/>
+<g class="p-agreement">
+<circle class="solid" cx="44" cy="72" r="8"/>
+<text x="60" y="77">secret</text>
+<text x="222" y="77">stays home</text>
+<circle class="solid" cx="320" cy="72" r="8"/>
+</g>
+<g class="p-agreement">
+<circle cx="44" cy="126" r="8"/>
+<text x="60" y="114">public</text>
+<text x="214" y="114">may cross</text>
+<path d="M56 126h244"/>
+<path d="M292 120l8 6-8 6"/>
+<circle cx="316" cy="126" r="8"/>
+</g>
+<g class="p-secrecy">
+<rect class="hatch" x="28" y="164" width="32" height="24" rx="3" fill="url(#landing-glyphs-hatch)"/>
+<text x="68" y="160">ciphertext</text>
+<text x="198" y="160">crosses as noise</text>
+<path d="M64 176h236"/>
+<path d="M292 170l8 6-8 6"/>
+<rect class="hatch" x="304" y="164" width="32" height="24" rx="3" fill="url(#landing-glyphs-hatch)"/>
+</g>
+<text class="ink" x="64" y="238">Nothing filled crosses the wire.</text>
+</svg>
