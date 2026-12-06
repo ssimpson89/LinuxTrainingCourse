@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 222" role="img" aria-labelledby="m61-block-vs-stream-title m61-block-vs-stream-desc">
+<title id="m61-block-vs-stream-title">A block cipher and a stream cipher side by side</title>
+<desc id="m61-block-vs-stream-desc">Left: a block cipher. One 16-byte block goes into AES together with the filled secret key, and one hatched 16-byte ciphertext block comes out. It handles exactly one block, so it needs a mode for anything longer. Right: a stream cipher. The filled key and an outlined public nonce go into ChaCha20, which makes a filled keystream. The keystream is combined with a message of any length by XOR, giving hatched ciphertext of the same length.</desc>
+<defs>
+<pattern id="m61-block-vs-stream-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-secrecy" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="ink">
+<text x="8" y="18">Block cipher</text>
+<text x="192" y="18">Stream cipher</text>
+<path class="muted" d="M180 8v206"/>
+<rect x="30" y="40" width="120" height="26" rx="3"/>
+<text x="44" y="58">16 bytes in</text>
+<path d="M90 66v22M86 82l4 6 4-6"/>
+<rect x="62" y="90" width="80" height="32" rx="4"/>
+<text x="86" y="111">AES</text>
+<path d="M34 106h24M52 102l6 4-6 4"/>
+<path d="M90 122v20M86 136l4 6 4-6"/>
+<rect class="hatch" x="30" y="144" width="120" height="26" rx="3" fill="url(#m61-block-vs-stream-hatch)"/>
+<text class="muted" x="30" y="190">16 bytes out</text>
+<text class="muted" x="30" y="210">needs a mode</text>
+<rect x="250" y="34" width="96" height="30" rx="4"/>
+<text x="264" y="54">ChaCha20</text>
+<path d="M238 49h8M242 45l4 4-4 4"/>
+<path d="M298 64v14M294 72l4 6 4-6"/>
+<circle cx="300" cy="105" r="8"/>
+<path d="M300 99v12M294 105h12"/>
+<rect x="196" y="118" width="150" height="24" rx="3"/>
+<text x="210" y="135">your message</text>
+<path d="M271 142v12M267 148l4 6 4-6"/>
+<rect class="hatch" x="196" y="156" width="150" height="24" rx="3" fill="url(#m61-block-vs-stream-hatch)"/>
+<text class="muted" x="196" y="198">same length out,</text>
+<text class="muted" x="196" y="214">any length in</text>
+</g>
+<g class="p-secrecy solid">
+<rect x="10" y="97" width="22" height="18" rx="3"/>
+<rect x="196" y="80" width="150" height="12" rx="2"/>
+<rect x="192" y="40" width="18" height="18" rx="3"/>
+</g>
+<g class="p-secrecy">
+<rect x="216" y="40" width="18" height="18" rx="3"/>
+</g>
+<g class="muted">
+<text x="10" y="138">key</text>
+<text x="196" y="110">keystream</text>
+<text x="190" y="78">key</text>
+<text x="216" y="78">nonce</text>
+</g>
+</svg>

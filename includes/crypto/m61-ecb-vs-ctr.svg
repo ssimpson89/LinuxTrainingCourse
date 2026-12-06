@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 196" role="img" aria-labelledby="m61-ecb-vs-ctr-title m61-ecb-vs-ctr-desc">
+<title id="m61-ecb-vs-ctr-title">One padlock picture encrypted with AES-128 in ECB mode and in CTR mode</title>
+<desc id="m61-ecb-vs-ctr-desc">Two grids of 16 by 12 squares. Each square stands for one 16-byte block of a picture of a padlock, encrypted with AES-128 under the lab key. A square is filled when the first byte of its ciphertext block is 128 or more. In the ECB grid the padlock shape is plainly visible, because every identical input block became the same output block. In the CTR grid the squares look like random noise.</desc>
+<g class="ink">
+<rect x="7" y="25" width="170" height="130" rx="4"/>
+<rect x="183" y="25" width="170" height="130" rx="4"/>
+<text x="10" y="18">ECB</text>
+<text x="186" y="18">CTR</text>
+</g>
+<g class="accent solid">
+<path d="M62 40h9v9h-9zM72 40h9v9h-9zM82 40h9v9h-9zM92 40h9v9h-9zM102 40h9v9h-9zM112 40h9v9h-9zM52 50h9v9h-9zM62 50h9v9h-9zM112 50h9v9h-9zM122 50h9v9h-9zM52 60h9v9h-9zM122 60h9v9h-9zM52 70h9v9h-9zM122 70h9v9h-9zM32 80h9v9h-9zM42 80h9v9h-9zM52 80h9v9h-9zM62 80h9v9h-9zM72 80h9v9h-9zM82 80h9v9h-9zM92 80h9v9h-9zM102 80h9v9h-9zM112 80h9v9h-9zM122 80h9v9h-9zM132 80h9v9h-9zM142 80h9v9h-9zM32 90h9v9h-9zM42 90h9v9h-9zM52 90h9v9h-9zM62 90h9v9h-9zM72 90h9v9h-9zM82 90h9v9h-9zM92 90h9v9h-9zM102 90h9v9h-9zM112 90h9v9h-9zM122 90h9v9h-9zM132 90h9v9h-9zM142 90h9v9h-9zM32 100h9v9h-9zM42 100h9v9h-9zM52 100h9v9h-9zM62 100h9v9h-9zM72 100h9v9h-9zM102 100h9v9h-9zM112 100h9v9h-9zM122 100h9v9h-9zM132 100h9v9h-9zM142 100h9v9h-9zM32 110h9v9h-9zM42 110h9v9h-9zM52 110h9v9h-9zM62 110h9v9h-9zM72 110h9v9h-9zM82 110h9v9h-9zM102 110h9v9h-9zM112 110h9v9h-9zM122 110h9v9h-9zM132 110h9v9h-9zM142 110h9v9h-9zM32 120h9v9h-9zM42 120h9v9h-9zM52 120h9v9h-9zM62 120h9v9h-9zM72 120h9v9h-9zM82 120h9v9h-9zM92 120h9v9h-9zM102 120h9v9h-9zM112 120h9v9h-9zM122 120h9v9h-9zM132 120h9v9h-9zM142 120h9v9h-9zM32 130h9v9h-9zM42 130h9v9h-9zM52 130h9v9h-9zM62 130h9v9h-9zM72 130h9v9h-9zM82 130h9v9h-9zM92 130h9v9h-9zM102 130h9v9h-9zM112 130h9v9h-9zM122 130h9v9h-9zM132 130h9v9h-9zM142 130h9v9h-9z"/>
+<path d="M188 30h9v9h-9zM218 30h9v9h-9zM238 30h9v9h-9zM248 30h9v9h-9zM258 30h9v9h-9zM268 30h9v9h-9zM298 30h9v9h-9zM318 30h9v9h-9zM338 30h9v9h-9zM188 40h9v9h-9zM228 40h9v9h-9zM248 40h9v9h-9zM258 40h9v9h-9zM268 40h9v9h-9zM288 40h9v9h-9zM298 40h9v9h-9zM318 40h9v9h-9zM238 50h9v9h-9zM288 50h9v9h-9zM298 50h9v9h-9zM318 50h9v9h-9zM328 50h9v9h-9zM188 60h9v9h-9zM208 60h9v9h-9zM218 60h9v9h-9zM228 60h9v9h-9zM238 60h9v9h-9zM248 60h9v9h-9zM258 60h9v9h-9zM288 60h9v9h-9zM308 60h9v9h-9zM318 60h9v9h-9zM188 70h9v9h-9zM208 70h9v9h-9zM238 70h9v9h-9zM268 70h9v9h-9zM278 70h9v9h-9zM318 70h9v9h-9zM338 70h9v9h-9zM188 80h9v9h-9zM198 80h9v9h-9zM228 80h9v9h-9zM248 80h9v9h-9zM278 80h9v9h-9zM328 80h9v9h-9zM188 90h9v9h-9zM198 90h9v9h-9zM208 90h9v9h-9zM218 90h9v9h-9zM228 90h9v9h-9zM288 90h9v9h-9zM318 90h9v9h-9zM198 100h9v9h-9zM228 100h9v9h-9zM258 100h9v9h-9zM268 100h9v9h-9zM278 100h9v9h-9zM298 100h9v9h-9zM308 100h9v9h-9zM188 110h9v9h-9zM238 110h9v9h-9zM248 110h9v9h-9zM268 110h9v9h-9zM278 110h9v9h-9zM308 110h9v9h-9zM328 110h9v9h-9zM338 110h9v9h-9zM188 120h9v9h-9zM208 120h9v9h-9zM228 120h9v9h-9zM268 120h9v9h-9zM278 120h9v9h-9zM288 120h9v9h-9zM298 120h9v9h-9zM318 120h9v9h-9zM228 130h9v9h-9zM238 130h9v9h-9zM258 130h9v9h-9zM268 130h9v9h-9zM288 130h9v9h-9zM298 130h9v9h-9zM318 130h9v9h-9zM338 130h9v9h-9zM208 140h9v9h-9zM228 140h9v9h-9zM238 140h9v9h-9zM248 140h9v9h-9zM258 140h9v9h-9zM308 140h9v9h-9zM328 140h9v9h-9z"/>
+</g>
+<g class="muted">
+<text x="10" y="176">the shape leaks</text>
+<text x="186" y="176">looks like noise</text>
+<text x="10" y="194">2 distinct blocks</text>
+<text x="186" y="194">192 distinct blocks</text>
+</g>
+</svg>

@@ -345,6 +345,15 @@
   font-weight: 750;
 }
 
+/* No-JS fallback: the title from data-title, then the content as written. */
+.md-typeset :is(.barchart, .matrix, .cryptobench):not([data-ready])[data-title]::before {
+  content: attr(data-title);
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
 /* No-JS fallback: an ordered sequence of boxes. */
 .md-typeset .ladder:not([data-ready])::before {
   content: attr(data-title) "\A Left: " attr(data-left) ". Right: " attr(data-right) ".";
@@ -428,6 +437,11 @@
 }
 
 .ladder__dir { color: var(--course-muted); font-weight: 600; }
+@media (max-width: 30em) {
+  .ladder__head { grid-template-columns: 1fr auto 1fr; }
+  .ladder__head > :first-child { text-align: left; }
+  .ladder__head > :last-child { text-align: right; }
+}
 @media (min-width: 30.01em) {
   .ladder__dir { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
@@ -748,6 +762,7 @@
   font-weight: 700;
   line-height: 1.3rem;
   text-indent: 0.3rem;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .mosca__bar--y { top: 0.4rem; border: 1px dashed var(--course-muted); background: var(--course-surface-soft); color: var(--course-muted); }

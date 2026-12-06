@@ -1306,10 +1306,10 @@
     display: block;
   }
 
-  .stepper__stage > .step:not(.is-active),
-  .decision__stage > .node:not(.is-active),
-  .layers__panel > .layer:not(.is-active) {
-    visibility: visible;
+  .stepper__stage > .step,
+  .decision__stage > .node,
+  .layers__panel > .layer {
+    visibility: visible !important;
     margin-bottom: 0.8rem;
   }
 
@@ -1319,7 +1319,7 @@
     font-weight: 750;
   }
 
-  .stepper__nav,
+  .md-typeset .stepper__nav,
   .stepper__bar,
   .stepper__controls,
   .decision__controls,

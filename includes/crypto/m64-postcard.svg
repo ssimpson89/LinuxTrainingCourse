@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 236" role="img" aria-labelledby="m64-postcard-title m64-postcard-desc">
+<title id="m64-postcard-title">0-RTT early data is a postcard anyone can post again</title>
+<desc id="m64-postcard-desc">Three lanes: client on the left, Eve in the centre, server on the right. The client sends early data, a request saying buy one coffee, along with its ticket in the very first message. Eve, watching the wire, keeps a copy. Later Eve sends the same bytes to the server again. The server cannot tell the copy from the original, so it serves two coffees. A note at the bottom says data sent after the handshake does not have this problem.</desc>
+<g class="ink">
+<text x="6" y="18">Client</text>
+<text x="160" y="18">Eve</text>
+<text x="300" y="18">Server</text>
+<path class="muted" d="M26 26v164M326 26v164"/>
+<path class="wire" d="M176 26v164"/>
+</g>
+<g class="ink" data-show="1-" data-hl="1">
+<path d="M26 60h296M314 55l8 5-8 5"/>
+<rect x="44" y="48" width="104" height="24" rx="3"/>
+<text x="52" y="65">buy 1 coffee</text>
+</g>
+<g class="muted" data-show="2-" data-hl="2">
+<path d="M160 96q16-14 32 0q-16 14-32 0z"/>
+<circle cx="176" cy="96" r="4"/>
+<text x="200" y="101">keeps a copy</text>
+</g>
+<g class="ink" data-show="3-" data-hl="3">
+<path d="M176 140h146M314 135l8 5-8 5"/>
+<rect x="196" y="128" width="104" height="24" rx="3"/>
+<text x="204" y="145">buy 1 coffee</text>
+<text x="210" y="180">served: 2 coffees</text>
+</g>
+<text class="muted" x="6" y="226" data-show="4-" data-hl="4">After the handshake, a replay fails.</text>
+</svg>

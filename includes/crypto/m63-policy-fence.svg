@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 384" role="img" aria-labelledby="m63-policy-fence-title m63-policy-fence-desc">
+<title id="m63-policy-fence-title">The policy fence</title>
+<desc id="m63-policy-fence-desc">At the top, one rulebook. An arrow leads into a fenced yard holding ten libraries that read the rulebook: OpenSSL, GnuTLS, NSS, OpenSSH, libssh, Kerberos, Libreswan, BIND, Java and Sequoia for RPM. The fence has one gate at the bottom, labelled restart to read: a program only picks up the rulebook when it starts. Below the fence, six things stand outside with dashed outlines: vendored crypto inside a binary, a program given its own OPENSSL_CONF, a hard-coded cipher list, libsodium from EPEL, WireGuard in the kernel, and Java's own post-quantum defaults.</desc>
+<g class="accent">
+<rect x="110" y="4" width="140" height="30" rx="4"/>
+<path d="M124 10v18M124 10h8M124 28h8"/>
+<text x="140" y="24">rulebook</text>
+<path d="M180 34v14M176 42l4 6 4-6"/>
+</g>
+<g class="ink">
+<path d="M6 54h348M6 54v184h150M210 238h144v-184"/>
+<path d="M18 46v12M47 46v12M76 46v12M105 46v12M134 46v12M226 46v12M255 46v12M284 46v12M313 46v12M342 46v12"/>
+<text class="muted" x="16" y="76">reads the rulebook</text>
+<rect x="16" y="86" width="104" height="26" rx="3"/>
+<text x="28" y="104">OpenSSL</text>
+<rect x="128" y="86" width="104" height="26" rx="3"/>
+<text x="140" y="104">GnuTLS</text>
+<rect x="240" y="86" width="104" height="26" rx="3"/>
+<text x="252" y="104">NSS</text>
+<rect x="16" y="118" width="104" height="26" rx="3"/>
+<text x="28" y="136">OpenSSH</text>
+<rect x="128" y="118" width="104" height="26" rx="3"/>
+<text x="140" y="136">libssh</text>
+<rect x="240" y="118" width="104" height="26" rx="3"/>
+<text x="252" y="136">Kerberos</text>
+<rect x="16" y="150" width="104" height="26" rx="3"/>
+<text x="28" y="168">Libreswan</text>
+<rect x="128" y="150" width="104" height="26" rx="3"/>
+<text x="140" y="168">BIND</text>
+<rect x="240" y="150" width="104" height="26" rx="3"/>
+<text x="252" y="168">Java</text>
+<rect x="128" y="182" width="104" height="26" rx="3"/>
+<text x="140" y="200">Sequoia</text>
+</g>
+<g class="accent">
+<path d="M156 230v16M210 230v16M156 238l26 18"/>
+<text x="118" y="272">gate: restart to read</text>
+</g>
+<text class="muted" x="8" y="300">outside the fence</text>
+<g class="wire">
+<rect x="6" y="308" width="170" height="22" rx="3"/>
+<rect x="184" y="308" width="170" height="22" rx="3"/>
+<rect x="6" y="334" width="170" height="22" rx="3"/>
+<rect x="184" y="334" width="170" height="22" rx="3"/>
+<rect x="6" y="360" width="170" height="22" rx="3"/>
+<rect x="184" y="360" width="170" height="22" rx="3"/>
+</g>
+<g class="ink">
+<text x="14" y="324">vendored crypto</text>
+<text x="192" y="324">own OPENSSL_CONF</text>
+<text x="14" y="350">hard-coded ciphers</text>
+<text x="192" y="350">libsodium (EPEL)</text>
+<text x="14" y="376">WireGuard (kernel)</text>
+<text x="192" y="376">Java's PQ defaults</text>
+</g>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230" role="img" aria-labelledby="m60-hmac-title m60-hmac-desc">
+<title id="m60-hmac-title">A MAC tag needs the shared key</title>
+<desc id="m60-hmac-desc">Sender on the left, receiver on the right, Eve in the centre lane on the dashed wire. Top row: the sender mixes the message with a secret key, drawn filled, to make a tag, and sends message and tag. The receiver mixes the message with the same key, gets the same tag, and accepts. The key never crosses the wire. Bottom row: Eve changes the message on the way. She has no key, so she cannot make a matching tag. The receiver's tag differs and the message is rejected.</desc>
+<text class="muted" x="8" y="16">Sender</text>
+<text class="muted" x="180" y="16" text-anchor="middle">Eve</text>
+<text class="muted" x="352" y="16" text-anchor="end">Receiver</text>
+<path class="wire" d="M180 24V112M180 168V190"/>
+<g class="p-authenticity" data-show="1-" data-hl="1">
+<rect x="8" y="34" width="34" height="44" rx="3"/>
+<path class="muted" d="M14 46h22M14 56h22M14 66h14"/>
+<g class="solid"><circle cx="56" cy="54" r="5"/><path d="M60 53h12v3h-12z"/></g>
+<path d="M78 56h8"/>
+<rect x="90" y="44" width="40" height="24" rx="3"/>
+<text x="96" y="61">tag</text>
+<path class="draw" pathLength="1" d="M136 56H222M214 50l8 6-8 6"/>
+<rect x="228" y="44" width="40" height="24" rx="3"/>
+<text x="234" y="61">tag</text>
+<g class="solid"><circle cx="280" cy="54" r="5"/><path d="M284 53h12v3h-12z"/></g>
+<text x="304" y="61">match</text>
+<text class="muted" x="304" y="82">accept</text>
+</g>
+<g class="p-authenticity" data-show="2-" data-hl="2">
+<ellipse cx="180" cy="132" rx="15" ry="8"/>
+<circle cx="180" cy="132" r="3"/>
+<text class="muted" x="180" y="160" text-anchor="middle">no key</text>
+<path class="draw" pathLength="1" d="M198 132H222M214 126l8 6-8 6"/>
+<rect x="228" y="110" width="34" height="44" rx="3"/>
+<path class="muted" d="M234 122h22M234 142h14"/>
+<path class="accent" d="M234 132h22"/>
+<g class="solid"><circle cx="276" cy="132" r="5"/><path d="M280 131h12v3h-12z"/></g>
+<text x="304" y="137">differ</text>
+<text class="muted" x="304" y="158">reject</text>
+<text class="muted" x="8" y="124">Eve edits one</text>
+<text class="muted" x="8" y="142">line but cannot</text>
+<text class="muted" x="8" y="160">make a new tag</text>
+</g>
+<text class="muted" x="8" y="216">filled = secret key, never sent</text>
+</svg>

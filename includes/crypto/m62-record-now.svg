@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" role="img" aria-labelledby="m62-record-now-title m62-record-now-desc">
+<title id="m62-record-now-title">Record now, steal the key later</title>
+<desc id="m62-record-now-desc">Two columns, time flows down. Left, RSA key transport: a hatched recording made in 2025; the server's filled private key is stolen in 2026; the key unwraps every recorded session secret, so the recording becomes plaintext. Right, ephemeral exchange: the same hatched recording; the ephemeral secrets were erased right after the 2025 handshake and are drawn faded; the server key stolen in 2026 can only sign, so the recording stays ciphertext.</desc>
+<defs>
+<pattern id="m62-record-now-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-secrecy" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<path class="muted" d="M180 28v204"/>
+<g class="ink">
+<text x="8" y="18">RSA key transport</text>
+<text x="188" y="18">ephemeral exchange</text>
+</g>
+<g class="p-secrecy">
+<rect class="hatch" x="8" y="32" width="164" height="26" rx="3" fill="url(#m62-record-now-hatch)"/>
+<rect class="hatch" x="188" y="32" width="164" height="26" rx="3" fill="url(#m62-record-now-hatch)"/>
+</g>
+<g class="muted">
+<text x="8" y="76">recorded in 2025</text>
+<text x="188" y="76">recorded in 2025</text>
+</g>
+<g class="p-agreement ghost">
+<rect class="solid" x="196" y="88" width="14" height="14" rx="2"/>
+<rect class="solid" x="216" y="88" width="14" height="14" rx="2"/>
+</g>
+<text class="muted" x="240" y="100">erased in 2025</text>
+<g class="accent">
+<circle class="solid" cx="20" cy="118" r="6"/>
+<path class="solid" d="M25 116h18v4h-18z"/>
+<circle class="solid" cx="200" cy="124" r="6"/>
+<path class="solid" d="M205 122h18v4h-18z"/>
+</g>
+<g class="muted">
+<text x="52" y="123">stolen in 2026</text>
+<text x="232" y="129">stolen in 2026</text>
+</g>
+<g class="ink">
+<path d="M90 132v20M86 146l4 6 4-6M270 136v16M266 146l4 6 4-6"/>
+<rect x="8" y="160" width="164" height="26" rx="3"/>
+</g>
+<text class="accent" x="16" y="178">plaintext</text>
+<rect class="p-secrecy hatch" x="188" y="160" width="164" height="26" rx="3" fill="url(#m62-record-now-hatch)"/>
+<g class="muted">
+<text x="8" y="206">the key unwraps every</text>
+<text x="8" y="224">session secret</text>
+<text x="188" y="206">still ciphertext:</text>
+<text x="188" y="224">that key only signs</text>
+</g>
+</svg>

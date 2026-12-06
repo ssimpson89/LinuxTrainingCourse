@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 244" role="img" aria-labelledby="m64-coat-check-title m64-coat-check-desc">
+<title id="m64-coat-check-title">A session ticket works like a coat-check stub</title>
+<desc id="m64-coat-check-desc">Client on the left, server on the right, time flowing down. First visit: a full handshake, then the server hands the client sealed tickets, drawn hatched because only the server's ticket key can open them. A dashed line marks time passing. Second visit: the client sends its ClientHello with a ticket; the server opens it with its ticket key, drawn filled because it never leaves the server, and answers without a certificate or signature.</desc>
+<defs>
+<pattern id="m64-coat-check-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-secrecy" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="ink">
+<text x="6" y="18">Client</text>
+<text x="300" y="18">Server</text>
+<path class="muted" d="M26 26v210M326 26v210"/>
+</g>
+<g class="ink" data-show="1-" data-hl="1">
+<text x="80" y="44">full handshake</text>
+<path d="M26 52h296M314 47l8 5-8 5"/>
+</g>
+<g class="p-secrecy" data-show="2-" data-hl="2">
+<path d="M326 92h-296M38 87l-8 5 8 5"/>
+<rect class="hatch" x="150" y="82" width="40" height="20" rx="3" fill="url(#m64-coat-check-hatch)"/>
+<rect class="hatch" x="196" y="82" width="40" height="20" rx="3" fill="url(#m64-coat-check-hatch)"/>
+<text x="60" y="122">certificate, then tickets</text>
+</g>
+<g class="muted" data-show="3-">
+<path class="wire" d="M26 140h300"/>
+<text x="140" y="134">later</text>
+</g>
+<g class="p-secrecy" data-show="3-" data-hl="3">
+<text x="60" y="164">ClientHello + ticket</text>
+<path d="M26 182h296M314 177l8 5-8 5"/>
+<rect class="hatch" x="150" y="172" width="40" height="20" rx="3" fill="url(#m64-coat-check-hatch)"/>
+<circle class="solid" cx="300" cy="206" r="5"/>
+<path class="solid" d="M304 204h14v4h-14z"/>
+</g>
+<g class="ink" data-show="4-" data-hl="4">
+<path d="M326 220h-296M38 215l-8 5 8 5"/>
+<text x="60" y="240">no certificate, no signature</text>
+</g>
+</svg>

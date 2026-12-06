@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 252" role="img" aria-labelledby="m60-three-transforms-title m60-three-transforms-desc">
+<title id="m60-three-transforms-title">Encoding, hashing and encryption side by side</title>
+<desc id="m60-three-transforms-desc">Three rows, each turning the word hello into something else. Encoding with Base64 gives aGVsbG8= and anyone can turn it back, so the arrow points both ways and there is no key. Hashing with SHA-256 gives a fixed-size digest starting 2cf24dba; the arrow points one way and the way back is crossed out. Encryption with AES needs a key, drawn filled because it is secret; it gives hatched ciphertext, and only the key holder can turn it back.</desc>
+<defs>
+<pattern id="m60-three-transforms-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-secrecy" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="ink">
+<text x="8" y="20">Encoding (Base64)</text>
+<rect x="8" y="30" width="78" height="32" rx="4"/>
+<text x="20" y="51">hello</text>
+<path d="M96 46H240M232 40l8 6-8 6M104 40l-8 6 8 6"/>
+<rect x="250" y="30" width="102" height="32" rx="4"/>
+<text x="262" y="51">aGVsbG8=</text>
+<text class="muted" x="168" y="78" text-anchor="middle">anyone, both ways</text>
+</g>
+<g class="p-integrity">
+<text x="8" y="104">Hash (SHA-256)</text>
+<rect x="8" y="114" width="78" height="32" rx="4"/>
+<text x="20" y="135">hello</text>
+<path d="M96 124H240M232 118l8 6-8 6"/>
+<path class="muted" d="M240 138H96M104 132l-8 6 8 6M160 130l16 16M176 130l-16 16"/>
+<rect x="250" y="114" width="102" height="32" rx="4"/>
+<text x="262" y="135">2cf24dba…</text>
+<text class="muted" x="168" y="162" text-anchor="middle">anyone, one way only</text>
+</g>
+<g class="p-secrecy">
+<text x="8" y="188">Encryption (AES)</text>
+<rect x="8" y="198" width="78" height="32" rx="4"/>
+<text x="20" y="219">hello</text>
+<path d="M96 214H240M232 208l8 6-8 6M104 208l-8 6 8 6"/>
+<g class="solid"><circle cx="158" cy="200" r="5"/><path d="M162 199h14v3h-14z"/></g>
+<rect class="hatch" x="250" y="198" width="102" height="32" rx="4" fill="url(#m60-three-transforms-hatch)"/>
+<text class="muted" x="168" y="246" text-anchor="middle">key holder, both ways</text>
+</g>
+</svg>

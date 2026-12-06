@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 200" role="img" aria-labelledby="m60-salt-title m60-salt-desc">
+<title id="m60-salt-title">Same password, different salt, different hash</title>
+<desc id="m60-salt-desc">Two accounts, alice and bob, use the same password, drawn as a filled secret. Each gets its own random salt, drawn outlined because it is stored in the clear. Password and salt go into one slow, memory-hard function, yescrypt, and come out as two different hashes. An attacker cannot tell from the stored lines that the passwords match, and cannot reuse one precomputed table for both.</desc>
+<g class="ink">
+<text x="8" y="45">alice</text>
+<text x="8" y="125">bob</text>
+</g>
+<g class="p-secrecy solid">
+<rect x="50" y="32" width="18" height="16" rx="2"/>
+<rect x="50" y="112" width="18" height="16" rx="2"/>
+</g>
+<g class="muted">
+<text x="74" y="45">+</text>
+<text x="74" y="125">+</text>
+</g>
+<g class="p-integrity">
+<rect x="90" y="24" width="64" height="32" rx="4"/>
+<text x="98" y="45">salt A</text>
+<rect x="90" y="104" width="64" height="32" rx="4"/>
+<text x="98" y="125">salt B</text>
+<path d="M158 40H176M168 34l8 6-8 6M158 120H176M168 114l8 6-8 6"/>
+<rect x="180" y="16" width="86" height="128" rx="6"/>
+<text x="223" y="76" text-anchor="middle">yescrypt</text>
+<text class="muted" x="223" y="96" text-anchor="middle">slow</text>
+<path d="M270 40H286M278 34l8 6-8 6M270 120H286M278 114l8 6-8 6"/>
+<rect x="290" y="24" width="62" height="32" rx="4"/>
+<text x="296" y="45">hash A</text>
+<rect x="290" y="104" width="62" height="32" rx="4"/>
+<text x="296" y="125">hash B</text>
+<text x="321" y="86" text-anchor="middle">≠</text>
+</g>
+<text class="muted" x="180" y="176" text-anchor="middle">filled = secret, outlined = stored in the clear</text>
+<text class="muted" x="180" y="194" text-anchor="middle">same password, different salt, different hash</text>
+</svg>

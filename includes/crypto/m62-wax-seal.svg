@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" role="img" aria-labelledby="m62-wax-seal-title m62-wax-seal-desc">
+<title id="m62-wax-seal-title">A signature as a wax seal</title>
+<desc id="m62-wax-seal-desc">Top row: the signer presses a filled private key onto a document, leaving an outlined seal. The document and seal cross the wire, which is fine because neither is secret. On the right, anyone holding the outlined public key checks the seal and gets a tick: valid. Bottom row: someone changes one line of the document in transit. The same check now fails with a cross, because the seal no longer matches the words.</desc>
+<g class="muted">
+<text x="8" y="16">signer</text>
+<text x="352" y="16" text-anchor="end">anyone</text>
+</g>
+<path class="wire" d="M180 24v216"/>
+<g class="p-authenticity">
+<rect x="16" y="34" width="44" height="56" rx="3"/>
+<path class="muted" d="M24 48h28M24 58h28M24 68h20"/>
+<circle cx="56" cy="86" r="10"/>
+<path d="M56 79l2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z"/>
+<circle class="solid" cx="88" cy="46" r="7"/>
+<path class="solid" d="M94 44h18v4h-18z"/>
+<text class="muted" x="76" y="74">private key</text>
+<path d="M90 102H222M214 98l8 4-8 4"/>
+<rect x="232" y="34" width="44" height="56" rx="3"/>
+<path class="muted" d="M240 48h28M240 58h28M240 68h20"/>
+<circle cx="272" cy="86" r="10"/>
+<path d="M272 79l2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z"/>
+<circle cx="306" cy="46" r="7"/>
+<path d="M312 44h18v4h-18z"/>
+<text class="muted" x="352" y="74" text-anchor="end">public key</text>
+</g>
+<g class="ink">
+<path d="M298 106l6 6 12-14"/>
+<text x="322" y="114">valid</text>
+</g>
+<text class="muted" x="8" y="146">One line changed:</text>
+<g class="p-authenticity">
+<rect x="240" y="160" width="44" height="56" rx="3"/>
+<path class="muted" d="M248 174h28M248 194h20"/>
+<circle cx="280" cy="212" r="10"/>
+<path d="M280 205l2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z"/>
+</g>
+<g class="accent">
+<path d="M248 184h28"/>
+<path d="M298 222l12 12M310 222l-12 12"/>
+<text x="318" y="234">fails</text>
+</g>
+<g class="muted">
+<text x="16" y="186">The seal no longer</text>
+<text x="16" y="204">matches the words.</text>
+</g>
+</svg>

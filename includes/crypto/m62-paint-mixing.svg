@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 334" role="img" aria-labelledby="m62-paint-mixing-title m62-paint-mixing-desc">
+<title id="m62-paint-mixing-title">Key exchange as paint mixing</title>
+<desc id="m62-paint-mixing-desc">Alice on the left, Bob on the right, Eve on the public wire in the centre. Step 1: each has a filled secret colour, and a public base colour sits on the wire. Step 2: each mixes their secret with the base and sends the outlined mixture across; Eve copies both mixtures. Step 3: each adds their own secret to the mixture they received, and both end with the same filled colour, which was never sent. Step 4: Mallory sits in the middle and swaps both mixtures, so Alice and Bob each end up sharing a colour with Mallory instead of with each other.</desc>
+<g class="muted">
+<text x="8" y="16">Alice</text>
+<text x="180" y="16" text-anchor="middle">Eve</text>
+<text x="352" y="16" text-anchor="end">Bob</text>
+</g>
+<path class="wire" d="M180 24v222"/>
+<g class="p-agreement" data-show="1-" data-hl="1">
+<circle class="solid" cx="28" cy="48" r="12"/>
+<circle class="solid" cx="332" cy="48" r="12"/>
+<circle cx="180" cy="48" r="12"/>
+<text x="46" y="53">secret a</text>
+<text x="314" y="53" text-anchor="end">secret b</text>
+<text class="muted" x="180" y="80" text-anchor="middle">public base</text>
+</g>
+<g class="p-agreement" data-show="2-" data-hl="2">
+<path d="M28 62v22M24 78l4 6 4-6M332 62v22M328 78l4 6 4-6"/>
+<circle cx="28" cy="100" r="12"/>
+<circle cx="332" cy="100" r="12"/>
+<text x="46" y="105">a + base</text>
+<text x="314" y="105" text-anchor="end">b + base</text>
+<path class="draw" pathLength="1" d="M40 110L320 166"/>
+<path class="draw" pathLength="1" d="M320 110L40 166"/>
+<circle cx="28" cy="172" r="12"/>
+<circle cx="332" cy="172" r="12"/>
+<text x="46" y="177">b + base</text>
+<text x="314" y="177" text-anchor="end">a + base</text>
+</g>
+<g class="ink" data-show="2-3">
+<ellipse cx="180" cy="114" rx="13" ry="7"/>
+<circle class="solid" cx="180" cy="114" r="3"/>
+<text class="muted" x="180" y="264" text-anchor="middle">Eve copies the base and both mixes.</text>
+</g>
+<g class="p-agreement" data-show="3-" data-hl="3">
+<path d="M28 186v16M24 196l4 6 4-6M332 186v16M328 196l4 6 4-6"/>
+<rect class="solid" x="16" y="208" width="24" height="24" rx="3"/>
+<rect class="solid" x="320" y="208" width="24" height="24" rx="3"/>
+<text x="48" y="225">a + b + base</text>
+<text x="312" y="225" text-anchor="end">b + a + base</text>
+</g>
+<text class="muted" x="180" y="284" text-anchor="middle" data-show="3-">Same colour on both sides, never sent.</text>
+<g class="accent" data-show="4" data-hl="4">
+<rect x="162" y="127" width="36" height="22" rx="3"/>
+<text x="180" y="143" text-anchor="middle">M</text>
+<text x="180" y="308" text-anchor="middle">Mallory swaps both mixes, so each</text>
+<text x="180" y="328" text-anchor="middle">side shares a colour with Mallory.</text>
+</g>
+</svg>

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 350" role="img" aria-labelledby="m62-kem-box-title m62-kem-box-desc">
+<title id="m62-kem-box-title">A KEM: a locked box in an envelope</title>
+<desc id="m62-kem-box-desc">Alice the client on the left, Bob the server on the right, Eve on the wire. Step 1: Bob keeps a filled private key and sends an outlined open padlock, the encapsulation key, to Alice. Step 2: Alice makes a fresh filled random secret and seals it in a box with Bob's padlock, giving a hatched ciphertext. Step 3: the hatched box crosses the wire; Eve sees only the open padlock and the sealed box. Step 4: Bob opens the box with his private key and now holds the same secret. Step 5: a hybrid uses two locks, X25519 and ML-KEM, and both secrets go into HKDF to make one key, so an attacker must break both.</desc>
+<defs>
+<pattern id="m62-kem-box-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-agreement" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="muted">
+<text x="8" y="16">Alice (client)</text>
+<text x="180" y="16" text-anchor="middle">Eve</text>
+<text x="352" y="16" text-anchor="end">Bob (server)</text>
+</g>
+<path class="wire" d="M180 24v196"/>
+<g class="p-agreement" data-show="1-" data-hl="1">
+<circle class="solid" cx="306" cy="80" r="6"/>
+<path class="solid" d="M311 78h16v4h-16z"/>
+<rect x="310" y="44" width="26" height="20" rx="3"/>
+<path d="M315 44v-8a8 8 0 0 1 16 0v-2"/>
+<path class="draw" pathLength="1" d="M300 54H62"/>
+<path d="M70 50l-8 4 8 4"/>
+<rect x="24" y="44" width="26" height="20" rx="3"/>
+<path d="M29 44v-8a8 8 0 0 1 16 0v-2"/>
+<text class="muted" x="8" y="84">open padlock</text>
+<text class="muted" x="352" y="108" text-anchor="end">private key stays</text>
+</g>
+<g class="ink" data-show="3-4">
+<ellipse cx="180" cy="104" rx="13" ry="7"/>
+<circle class="solid" cx="180" cy="104" r="3"/>
+</g>
+<g class="p-agreement" data-show="2-" data-hl="2">
+<rect class="solid" x="24" y="100" width="18" height="18" rx="2"/>
+<text x="50" y="114">fresh secret</text>
+<rect class="hatch" x="16" y="132" width="48" height="28" rx="3" fill="url(#m62-kem-box-hatch)"/>
+<text class="muted" x="8" y="180">ciphertext</text>
+</g>
+<g class="p-agreement" data-show="3-" data-hl="3">
+<path class="draw" pathLength="1" d="M70 146H292"/>
+<path d="M286 142l8 4-8 4"/>
+<rect class="hatch" x="298" y="132" width="48" height="28" rx="3" fill="url(#m62-kem-box-hatch)"/>
+</g>
+<g class="p-agreement" data-show="4-" data-hl="4">
+<path d="M322 162v12M318 168l4 6 4-6"/>
+<rect class="solid" x="313" y="178" width="18" height="18" rx="2"/>
+<text x="304" y="192" text-anchor="end">same secret</text>
+</g>
+<text class="muted" x="180" y="238" text-anchor="middle" data-show="3-4">Eve sees an open padlock and a sealed box.</text>
+<text class="muted" x="180" y="256" text-anchor="middle" data-show="4">Both now hold one secret.</text>
+<g data-show="5" data-hl="5" transform="translate(0 18)">
+<g class="q-ok">
+<rect x="24" y="268" width="26" height="20" rx="3"/>
+<path d="M29 268v-7a8 8 0 0 1 16 0v7"/>
+<rect x="88" y="268" width="26" height="20" rx="3"/>
+<path d="M93 268v-7a8 8 0 0 1 16 0v7"/>
+<text x="69" y="283" text-anchor="middle">+</text>
+</g>
+<g class="ink">
+<path d="M122 278h40M156 274l6 4-6 4"/>
+<rect x="168" y="264" width="60" height="28" rx="4"/>
+<text x="198" y="283" text-anchor="middle">HKDF</text>
+<path d="M232 278h28M254 274l6 4-6 4"/>
+</g>
+<rect class="p-agreement solid" x="266" y="270" width="16" height="16" rx="2"/>
+<text class="muted" x="290" y="283">one key</text>
+<text class="muted" x="12" y="308">X25519</text>
+<text class="muted" x="80" y="308">ML-KEM</text>
+<text x="180" y="326" text-anchor="middle">Hybrid: an attacker must break both.</text>
+</g>
+</svg>

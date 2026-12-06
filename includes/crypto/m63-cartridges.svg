@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 300" role="img" aria-labelledby="m63-cartridges-title m63-cartridges-desc">
+<title id="m63-cartridges-title">OpenSSL providers as console cartridges</title>
+<desc id="m63-cartridges-desc">A games console labelled libcrypto has two slots. The default cartridge is plugged in: it holds AES, SHA-2, X25519, ML-KEM and ML-DSA. The second slot is empty. On a shelf below sit three more cartridges that are not loaded: base, which only reads key and certificate formats and is loaded in FIPS mode; legacy, file legacy.so, with MD4, RC2 and DES; and fips, file fips.so, which holds approved algorithms only. A dashed arrow shows the legacy cartridge going into the empty slot for one command.</desc>
+<g class="ink">
+<rect x="6" y="6" width="348" height="132" rx="10"/>
+<text x="18" y="30">libcrypto (OpenSSL 3.5)</text>
+<circle cx="330" cy="24" r="6"/>
+</g>
+<g class="accent">
+<rect x="18" y="44" width="160" height="80" rx="4"/>
+<path d="M18 60h160"/>
+<text x="30" y="80">default</text>
+<text class="ink" x="30" y="100">AES SHA-2 X25519</text>
+<text class="ink" x="30" y="118">ML-KEM ML-DSA</text>
+</g>
+<g class="ghost">
+<rect class="ink" x="190" y="44" width="152" height="80" rx="4"/>
+<text x="204" y="90">empty slot</text>
+</g>
+<text class="muted" x="8" y="166">on the shelf, not loaded</text>
+<g class="ink">
+<rect x="6" y="178" width="108" height="56" rx="4"/>
+<path d="M6 192h108"/>
+<text x="18" y="214">base</text>
+<rect x="126" y="178" width="108" height="56" rx="4"/>
+<path d="M126 192h108"/>
+<text x="138" y="214">legacy</text>
+<rect x="246" y="178" width="108" height="56" rx="4"/>
+<path d="M246 192h108"/>
+<text x="258" y="214">fips</text>
+</g>
+<g class="muted">
+<text x="8" y="256">formats only</text>
+<text x="8" y="274">FIPS mode</text>
+<text x="128" y="256">MD4 RC2 DES</text>
+<text x="128" y="274">legacy.so</text>
+<text x="248" y="256">approved only</text>
+<text x="248" y="274">fips.so</text>
+</g>
+<path class="wire" d="M180 178C180 160 266 156 266 130"/>
+<path class="accent" d="M261 134l5-6 5 6"/>
+<text class="accent" x="92" y="294">-provider legacy -provider default</text>
+</svg>

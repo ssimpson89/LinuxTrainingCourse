@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 214" role="img" aria-labelledby="m60-checksum-trap-title m60-checksum-trap-desc">
+<title id="m60-checksum-trap-title">Why a matching checksum is not enough</title>
+<desc id="m60-checksum-trap-desc">Three columns. Left, the project publishes an ISO and a CHECKSUM file that carries a signature seal. Middle, a bad mirror swaps the ISO and writes a new CHECKSUM to match it, but it cannot make the seal. Right, you check: the hash of the swapped ISO matches the swapped CHECKSUM, so the hash check passes, but the signature check fails because the seal is missing.</desc>
+<g class="muted">
+<text x="8" y="16">Project</text>
+<text x="128" y="16">Bad mirror</text>
+<text x="248" y="16">You</text>
+</g>
+<g class="ink">
+<rect x="8" y="28" width="96" height="30" rx="4"/>
+<text x="20" y="48">ISO</text>
+<rect x="8" y="72" width="96" height="30" rx="4"/>
+<text x="14" y="92">CHECKSUM</text>
+<path d="M108 43H122M114 37l8 6-8 6M108 87H122M114 81l8 6-8 6M226 43H242M234 37l8 6-8 6M226 87H242M234 81l8 6-8 6"/>
+</g>
+<g class="p-authenticity">
+<circle cx="56" cy="134" r="16"/>
+<path d="M56 124l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z"/>
+<text class="muted" x="56" y="168" text-anchor="middle">signed</text>
+</g>
+<g class="accent">
+<rect x="128" y="28" width="96" height="30" rx="4"/>
+<text x="140" y="48">ISO*</text>
+<rect x="128" y="72" width="96" height="30" rx="4"/>
+<text x="134" y="92">CHECKSUM*</text>
+<circle class="ghost" cx="176" cy="134" r="16"/>
+<path class="ghost" d="M166 124l20 20M186 124l-20 20"/>
+<text class="muted" x="176" y="168" text-anchor="middle">no seal</text>
+</g>
+<g class="ink">
+<text x="248" y="40">hash check</text>
+<text class="muted" x="248" y="58">passes</text>
+<text x="248" y="88">signature</text>
+<text class="muted" x="248" y="106">check fails</text>
+</g>
+<text class="muted" x="180" y="204" text-anchor="middle">a hash matches whatever you compare it to</text>
+</svg>

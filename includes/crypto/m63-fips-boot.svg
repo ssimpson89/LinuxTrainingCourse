@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 312" role="img" aria-labelledby="m63-fips-boot-title m63-fips-boot-desc">
+<title id="m63-fips-boot-title">How a FIPS boot reaches every program, and three claims that differ</title>
+<desc id="m63-fips-boot-desc">A chain read top to bottom. One: fips=1 is on the kernel command line, chosen at install time. Two: the kernel sets fips_enabled to 1. Three: an early systemd unit bind-mounts the FIPS policy over /etc/crypto-policies if the configured policy is not FIPS. Four: libcrypto sees the flag and loads the fips and base providers. Five: programs get approved algorithms only. At the bottom, three separate boxes with not-equal signs between them: policy, a rulebook; mode, a fips=1 boot; validation, a NIST certificate for that exact module.</desc>
+<g class="ink" data-show="1-" data-hl="1">
+<rect x="6" y="6" width="348" height="30" rx="4"/>
+<text x="16" y="26">fips=1 on the kernel command line</text>
+</g>
+<g class="ink" data-show="2-" data-hl="2">
+<path d="M180 36v10M176 40l4 6 4-6"/>
+<rect x="6" y="48" width="348" height="30" rx="4"/>
+<text x="16" y="68">kernel: fips_enabled = 1</text>
+</g>
+<g class="ink" data-show="3-" data-hl="3">
+<path d="M180 78v10M176 82l4 6 4-6"/>
+<rect x="6" y="90" width="348" height="30" rx="4"/>
+<text x="16" y="110">overlay unit mounts the FIPS policy</text>
+</g>
+<g class="ink" data-show="4-" data-hl="4">
+<path d="M180 120v10M176 124l4 6 4-6"/>
+<rect x="6" y="132" width="348" height="30" rx="4"/>
+<text x="16" y="152">libcrypto loads fips + base providers</text>
+</g>
+<g class="ink" data-show="5-" data-hl="5">
+<path d="M180 162v10M176 166l4 6 4-6"/>
+<rect x="6" y="174" width="348" height="30" rx="4"/>
+<text x="16" y="194">programs get approved algorithms only</text>
+</g>
+<g data-show="6-" data-hl="6">
+<g class="accent">
+<rect x="6" y="230" width="104" height="54" rx="4"/>
+<text x="16" y="252">policy</text>
+<rect x="128" y="230" width="104" height="54" rx="4"/>
+<text x="138" y="252">mode</text>
+<rect x="250" y="230" width="104" height="54" rx="4"/>
+<text x="260" y="252">validation</text>
+<path d="M113 253h12M113 261h12M127 249l-16 16M235 253h12M235 261h12M249 249l-16 16"/>
+</g>
+<g class="muted">
+<text x="16" y="274">a rulebook</text>
+<text x="138" y="274">fips=1 boot</text>
+<text x="260" y="274">certificate</text>
+<text x="6" y="304">three different claims, three different checks</text>
+</g>
+</g>
+</svg>
