@@ -7,7 +7,7 @@ description: SSH is three layers on one TCP connection. Learn what each layer pr
 
 <ul class="module-meta">
   <li>⏱ ~3 hours</li>
-  <li>5 labs + 1 optional</li>
+  <li>5 labs + 1 optional try-it</li>
   <li>Builds on: 62 · Strangers agree on a secret, 63 · Rocky's crypto stack, 17 · Security Hardening</li>
   <li>Environment: Tier B</li>
   <li>Verified: Rocky 10.3 policy files, policy generator and key sizes, 2026-12-06</li>
@@ -146,11 +146,9 @@ The last column is the **funnel** from module 63: supported, allowed, used. Each
 | **ssh-rsa** | Two things with one name: the RSA *key type*, and the old SHA-1 *signature*, which Rocky 10 turns off |
 | **RequiredRSASize** | The smallest RSA key SSH accepts: 2048 bits on DEFAULT, 3072 on FUTURE |
 | **ETM** | Encrypt-then-MAC: the tag covers the ciphertext. Names end in `-etm@openssh.com` |
-| **AEAD** | A cipher that encrypts and protects in one step (module 61). `ssh -v` shows `MAC: <implicit>` |
 | **User certificate, host certificate** | A public key signed by an SSH CA, with names and a validity window |
 | **Principal** | A name written into a certificate: a user name or a host name |
 | **Agent** | A small program that holds your unlocked private keys and signs on request |
-| **Forwarding** | Letting a remote host use your local agent (`ssh -A`) |
 | **ProxyJump** | Reaching a host through a jump host with `ssh -J`, end to end |
 | **sk key** | A key that lives on a FIDO2 hardware token (`ed25519-sk`) |
 | **sshd-session** | Since OpenSSH 9.8, the program that handles one connection; `sshd` only listens |
@@ -194,15 +192,10 @@ Three post-quantum hybrids come first, then classical elliptic curves, then clas
 
 ### Practice: which level answers the question?
 
-**Case A.** `sudo sshd -T` lists `mlkem768x25519-sha256` first. A scanner connecting from an old appliance reports `curve25519-sha256`.
+`sudo sshd -T` lists `mlkem768x25519-sha256` first. A scanner connecting from an old appliance reports `curve25519-sha256`.
 
 ??? success "Answer"
     Both are right. The server allows the hybrid; the scanner's client did not offer it, so the first common method was `curve25519-sha256`. The used level depends on both ends. Check from a Rocky 10 client with `ssh -v`.
-
-**Case B.** Your `~/.ssh/config` sets `KexAlgorithms curve25519-sha256` for one host. `grep ^KexAlgorithms /etc/crypto-policies/back-ends/openssh.config` shows the hybrids first.
-
-??? success "Answer"
-    The back-end file is the policy, not the result. On the client the policy is read last, so your user config wins. `ssh -G thathost | grep '^kexalgorithms '` shows `curve25519-sha256`, and the connection will not be post-quantum.
 
 <div class="terminal-sim" data-title="Read SSH's rulebook" markdown>
 
@@ -284,11 +277,7 @@ Each side says "new keys from here on". The client also checks the host key agai
 </div>
 
 <div class="msg" data-dir="right" data-lock data-label="User-auth: public key + signature" data-seen="only ciphertext and packet sizes" markdown>
-The client asks for the `ssh-userauth` service and proves it holds your private key by signing. [[promise:authenticity]]
-</div>
-
-<div class="msg" data-dir="left" data-lock data-label="Auth success" data-seen="only ciphertext and packet sizes" markdown>
-The server accepts. The user-auth layer is done.
+The client asks for the `ssh-userauth` service and proves it holds your private key by signing. The server answers with success. [[promise:authenticity]]
 </div>
 
 <div class="msg" data-dir="both" data-lock data-label="Channel 0: your shell" data-seen="only ciphertext and timing" markdown>
@@ -434,21 +423,7 @@ Use the decision tree when a setting "does nothing".
 </div>
 
 !!! version "Rocky 9 vs 10: which drop-in carries the crypto include"
-    On **Rocky 10**, the server's crypto include has its own file, `40-redhat-crypto-policies.conf`, so a crypto override must sort before `40`. On **Rocky 9**, the include sits inside `50-redhat.conf`, so a `49-` file was early enough. Advice that says "anything below 50 works" is right for Rocky 9 and wrong for crypto keywords on Rocky 10.
-
-    Rocky 9 also moved from OpenSSH 8.7 to 9.9 in a 2025-26 minor release, which brought the `sshd-session` split there too. Check yours with `rpm -q openssh-server`.
-
-<div class="quiz" data-answer="3" markdown>
-
-On Rocky 10.3 you add `45-ciphers.conf` with `Ciphers aes256-ctr` and reload sshd. What does `sudo sshd -T | grep '^ciphers '` show?
-
-- `ciphers aes256-ctr`, because 45 is below 50
-- An error, because two files set `Ciphers`
-- The policy's list, starting with `aes256-gcm@openssh.com`, because the `40-` include was read first
-
-Right. "Below 50" was the Rocky 9 rule. On Rocky 10 the crypto include is in the `40-` file.
-
-</div>
+    On **Rocky 10**, the server's crypto include has its own file, `40-redhat-crypto-policies.conf`, so a crypto override must sort before `40`. On **Rocky 9**, the include sits inside `50-redhat.conf`, so a `49-` file was early enough. Advice that says "anything below 50 works" is right for Rocky 9 and wrong for crypto keywords on Rocky 10. Rocky 9 also moved from OpenSSH 8.7 to 9.9 in a 2025-26 minor release, which brought the `sshd-session` split there too.
 
 ### The client: your settings win
 
@@ -846,6 +821,17 @@ sudo sshd -T | grep '^requiredrsasize '  # (3)!
 [[promise:authenticity]] [[state:classical]]
 
 Rocky's OpenSSH is built with FIDO2 support, so `ssh-keygen -t ed25519-sk` works with a USB security key out of the box. The private key never leaves the token, and each login needs a touch. That makes the key **phishing-resistant** and impossible to copy from a stolen laptop. It is still classical (Ed25519 inside the token). The `sk-` types (such as `sk-ssh-ed25519@openssh.com`) are allowed on DEFAULT and FUTURE and absent on FIPS: we checked the generated FIPS file and found no `sk-` entry.
+
+!!! example "Try it (optional, needs a FIDO2 token with a PIN)"
+    Not run for this page: no token and no OpenSSH in our container.
+
+    ```bash
+    ssh-keygen -t ed25519-sk -O resident -O verify-required -f ~/.ssh/id_ed25519_sk  # (1)!
+    ssh-keygen -lf ~/.ssh/id_ed25519_sk.pub  # (2)!
+    ```
+
+    1. The file is only a handle; the private key stays on the token. `resident` stores a copy of the handle on the token, so `ssh-keygen -K` can fetch it on a new laptop.
+    2. Look for `(ED25519-SK)` at the end. Install the `.pub` with `ssh-copy-id -i`, and every login waits for your PIN and a touch.
 
 ## SSH certificates: badges instead of key lists
 
@@ -1262,41 +1248,12 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 
     **Clean up:** `ssh-add -D` removes all keys from the agent. `systemctl --user disable --now ssh-agent.socket` if you enabled it.
 
-!!! lab "Lab 6 (optional): A key on a FIDO2 token"
-
-    - **Tier** A: one Rocky 10 VM with USB passthrough, or a Rocky 10 workstation
-    - **Status** Read-along
-    - **Time** about 10 minutes
-    - **Hardware** a FIDO2 security key with a PIN set
-    - **Tested on** not run for this page: no token and no OpenSSH in the container
-    - **Promise** [[promise:authenticity]]
-
-    **Goal:** Make a key that cannot be copied off the token.
-
-    1. Create a resident key that needs your PIN and a touch:
-
-        ```bash
-        ssh-keygen -t ed25519-sk -O resident -O verify-required -f ~/.ssh/id_ed25519_sk  # (1)!
-        ssh-keygen -lf ~/.ssh/id_ed25519_sk.pub  # (2)!
-        ```
-
-        1. The file `~/.ssh/id_ed25519_sk` is only a handle; the private key stays on the token.
-        2. Look for `(ED25519-SK)` at the end.
-
-    2. Install it on a test server with `ssh-copy-id -i ~/.ssh/id_ed25519_sk.pub server` and log in. The token blinks and waits for a touch.
-
-    **Check your work:** login works only with the token plugged in and touched.
-
-    **Clean up:** remove the key's line from the server's `~/.ssh/authorized_keys` and delete `~/.ssh/id_ed25519_sk*`. The resident copy stays on the token until you remove it with the token's own tool.
-
 ## Common pitfalls
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | A `Ciphers` line in `50-` or `60-` does nothing | `40-redhat-crypto-policies.conf` set it first | Use `10-` to `39-`, or a subpolicy; prove with `sudo sshd -T` |
-| Policy changed, sshd still offers the old list | sshd was not restarted | `update-crypto-policies --set` restarts it; other SSH programs need their own restart |
 | A user turned PQ off without telling anyone | A `KexAlgorithms` line in `~/.ssh/config`; the client reads the policy last | `ssh -G HOST` shows the effective list |
-| "We have sntrup761" | `ssh -Q` read as "allowed" | Check `sshd -T` and `ssh -v`: no Rocky 10 policy allows it |
 | FIPS client to a non-Rocky server is classical | NIST-curve hybrids exist only in Rocky's build | Accept it, or use a Rocky server; check with `ssh -v` |
 | Old RSA key silently not offered | `RequiredRSASize 2048` on both ends | `ssh-keygen -t ed25519` |
 | `StrictHostKeyChecking=no` in scripts | Fixing a first-use prompt the dangerous way | `accept-new`, a trusted `known_hosts`, or host certificates |
@@ -1342,14 +1299,6 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 What are SSH's three layers, and what does each prove or carry?
 
 Transport: agrees on a key, proves the server, encrypts. User-auth: proves you. Connection: carries channels (shell, copies, tunnels).
-
-</div>
-
-<div class="card" markdown>
-
-How is the key exchange method chosen?
-
-The client's first choice that the server also lists. The client's order matters most; the server can only veto.
 
 </div>
 

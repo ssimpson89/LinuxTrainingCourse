@@ -170,8 +170,6 @@ The flow for picking one: if the handshake fails, look at the group and suite li
 | **Certificate** | The message that carries the server's certificate chain |
 | **CertificateVerify** | The server's signature over the transcript so far |
 | **Finished** | A MAC over the whole transcript, one from each side |
-| **Transcript hash** | A running hash of every handshake message, fed into the key schedule |
-| **Key schedule** | The HKDF ladder that turns secrets into keys |
 | **PSK** | Pre-shared key; in TLS 1.3 usually from a session ticket |
 | **Session ticket** | A sealed blob the server gives the client so the next handshake can skip the certificate |
 | **0-RTT** | Early data sent with the first message of a resumed connection; replayable |
@@ -182,7 +180,6 @@ The flow for picking one: if the handshake fails, look at the group and suite li
 | **Intermediate** | A CA certificate between your leaf and the root; the server must send it |
 | **CRL** | Certificate Revocation List: a signed list of revoked serial numbers |
 | **OCSP** | Online status check for one certificate; optional for public CAs since 2024 |
-| **Stapling** | The server attaches a fresh OCSP answer to the handshake |
 | **CT** | Certificate Transparency: public logs of every publicly trusted certificate |
 | **ACME** | The protocol that automates certificate issuance and renewal |
 | **EKU** | Extended Key Usage: what a certificate may be used for, such as server or client auth |
@@ -303,11 +300,6 @@ Module 62's capture had a 1,534-byte ClientHello. This one is 1,540 bytes becaus
 ??? success "Answer"
     `s_client` checked the chain and dates, not the name, because you did not pass `-verify_hostname api.lab.example`. curl always checks. Read the names with `openssl x509 -noout -ext subjectAltName` and reissue the certificate with the missing name.
 
-**Case C.** The probe prints a `HelloRetryRequest` line, then a second, smaller ClientHello.
-
-??? success "Answer"
-    The server wanted a group the client listed but sent no key share for, so it asked again. The connection works, but costs a round trip. The section on key shares below shows which servers cause it.
-
 ## Two handshakes side by side: TLS 1.2 and TLS 1.3
 
 [[promise:agreement]] [[promise:authenticity]] [[promise:secrecy]]
@@ -402,11 +394,9 @@ The grid sums up the capture: the server name and the key shares are readable in
 ??? question "What TLS 1.3 removed, and why"
     TLS 1.3 deleted every option that had caused a real attack or blocked forward secrecy:
 
-    - **RSA key transport and static Diffie-Hellman.** Every TLS 1.3 key exchange is ephemeral, so forward secrecy is always on.
-    - **Every non-AEAD cipher:** CBC with a separate MAC, RC4, 3DES. Only AEAD suites are left.
-    - **Compression and renegotiation**, both sources of attacks.
+    - **RSA key transport, static and custom Diffie-Hellman.** Every key exchange is ephemeral and uses a named group, so forward secrecy is always on.
+    - **Every non-AEAD cipher** (CBC with a separate MAC, RC4, 3DES), **compression and renegotiation**, all sources of real attacks.
     - **SHA-1 in handshake signatures.** The old codepoints survive only for signatures inside certificates, and Rocky's policy rejects SHA-1 there anyway.
-    - **Custom Diffie-Hellman groups.** Only named groups remain.
 
     On Rocky, TLS 1.2 is still allowed by DEFAULT, but the policy already strips its worst parts: no RSA key exchange (`-kRSA` in the `CipherString`), no CBC in FUTURE and FIPS. We counted 31 TLS 1.2 suites enabled under DEFAULT on 10.3; none uses plain RSA key exchange.
 
@@ -505,22 +495,9 @@ On 10.3 every entry carries a `?`. That change is dated May 2026 in the `crypto-
 
 ### Why two shares: three servers, one client
 
-We pointed one Rocky 10.3 DEFAULT client at three lab servers, each limited to a different group list, and ran the probe from above.
+We pointed one Rocky 10.3 DEFAULT client at lab servers, each limited to a different group list, and ran the probe from above against each. Two of them tell the story.
 
-```console
-$ python3 hello-peek.py web.lab.example 4435 ca.crt     # server knows only X25519
-ClientHello         1540 bytes, key shares: X25519MLKEM768 (1216), X25519 (32)
-ServerHello          122 bytes, chose X25519, share 32 bytes
-…
-$ python3 hello-peek.py web.lab.example 4434 ca.crt     # server knows only P-256
-ClientHello         1540 bytes, key shares: X25519MLKEM768 (1216), X25519 (32)
-HelloRetryRequest     88 bytes, server asks for secp256r1
-ClientHello          512 bytes, key shares: secp256r1 (65)
-ServerHello          155 bytes, chose secp256r1, share 65 bytes
-…
-```
-
-The first server is any server that does not know the hybrids yet. It found a share it could use, the classical `X25519`, so the connection took one round trip with no retry. That is the whole reason Rocky sends a second share: falling back costs nothing. The second server only knew P-256. The client listed `secp256r1` in `supported_groups` but sent no share for it, so the server answered with a HelloRetryRequest and the client tried again.
+The first server, limited to X25519, stands for any server that does not know the hybrids yet. It found a share it could use, the classical `X25519`, so the connection took one round trip with no retry. That is the whole reason Rocky sends a second share: falling back costs nothing. The second server only knew P-256. The client listed `secp256r1` in `supported_groups` but sent no share for it, so the server answered with a HelloRetryRequest and the client tried again.
 
 <div class="ladder" data-title="A P-256-only server forces a retry" data-left="Client" data-right="Server" data-observer="Eve sees" data-reveal markdown>
 
@@ -619,18 +596,6 @@ The hash in the suite name drives all of it: SHA-384 for `TLS_AES_256_GCM_SHA384
 
     Each arrow into a secret is an HKDF-Extract step; each arrow out to keys is HKDF-Expand with a label and a transcript hash. The early secret is where 0-RTT keys come from, which is why early data is protected only by the ticket. The resumption secret becomes the PSK in the next ticket, which closes the loop. A `KeyUpdate` message can later roll the application keys forward without a new handshake.
 
-<div class="quiz" data-answer="1" markdown>
-
-An attacker on the path changes one byte of your ClientHello, and the server accepts the modified hello. What happens next?
-
-- The Finished check fails, because the two sides hashed different transcripts
-- Nothing: the ClientHello is not protected
-- The certificate check fails, because the certificate covers the ClientHello
-
-Right. The ClientHello is sent in clear, but its hash goes into every key and into both Finished MACs. A changed byte means different keys and a failed Finished, so the handshake aborts.
-
-</div>
-
 ## Resumption and 0-RTT
 
 [[promise:agreement]] [[promise:integrity]]
@@ -682,10 +647,7 @@ The picture shows a client that receives sealed tickets after a full handshake a
 
     **Check it yourself:** Lab 4 runs the same test with a 10-line script and with `openssl s_client -sess_out`/`-sess_in`.
 
-!!! analogy "Think of it like a coat-check stub"
-    The cloakroom gives you a stub instead of keeping a list. The stub itself says which coat is yours, written in a code only the cloakroom can read. Show the stub, get your coat, skip the queue.
-
-    **Where it breaks:** a real stub is single-use, but a ticket may be accepted more than once unless the server tracks it. And whoever steals the cloakroom's code key can read every stub ever issued, so servers must rotate their ticket keys.
+Where the coat-check picture breaks: a real stub is single-use, but a ticket may be accepted more than once unless the server tracks it. And whoever steals the ticket key can open every ticket it sealed, so servers must rotate it.
 
 ### 0-RTT: data before the handshake ends
 
@@ -729,22 +691,15 @@ The handshake proves the server holds a private key. The certificate says whose 
 
 The figure shows a leaf certificate signed by an intermediate, which is signed by a root. The server sends the leaf and the intermediate; the client already holds the root and checks each signature up to it.
 
-| Check | What the client asks | Error when it fails (OpenSSL code) |
-|---|---|---|
-| Chain | Can I build a path of valid signatures to a root I trust? | `unable to get local issuer certificate` (20) |
-| Dates | Is every certificate in the chain inside its validity period? | `certificate has expired` (10) |
-| Name | Is the name I asked for in the leaf's SAN? | `Hostname mismatch` (62) |
-| Purpose | Does the EKU allow this use, server or client? | `unsuitable certificate purpose` |
+The four checks are chain (a path of valid signatures to a root you trust), dates, name (in the SAN) and purpose (the EKU). We broke each one on purpose against a lab server on Rocky 10.3 and recorded what Python and curl said. The purpose check appears in the mTLS section below.
 
-We broke each check on purpose against a lab server on Rocky 10.3 and recorded what Python and curl said.
-
-| What we broke | Python `ssl` (OpenSSL code) | curl 8.12.1 |
-|---|---|---|
-| Connected as `wrong.lab.example` | 62, `Hostname mismatch, certificate is not valid for 'wrong.lab.example'.` | `SSL: no alternative certificate subject name matches target hostname 'wrong.lab.example'` |
-| Server sent the leaf without its intermediate | 20, `unable to get local issuer certificate` | `SSL certificate problem: unable to get local issuer certificate` |
-| Leaf expired 30 days ago | 10, `certificate has expired` | `SSL certificate problem: certificate has expired` |
-| Client trusted a different root | 20, `unable to get local issuer certificate` | (same as above) |
-| Wrong name, hostname check turned off | Connected, no error | Connected with `-k` |
+| Check | What we broke | Python `ssl` (OpenSSL code) | curl 8.12.1 |
+|---|---|---|---|
+| Name | Connected as `wrong.lab.example` | 62, `Hostname mismatch, certificate is not valid for 'wrong.lab.example'.` | `SSL: no alternative certificate subject name matches target hostname 'wrong.lab.example'` |
+| Chain | Server sent the leaf without its intermediate | 20, `unable to get local issuer certificate` | `SSL certificate problem: unable to get local issuer certificate` |
+| Dates | Leaf expired 30 days ago | 10, `certificate has expired` | `SSL certificate problem: certificate has expired` |
+| Chain | Client trusted a different root | 20, `unable to get local issuer certificate` | (same as above) |
+| None | Wrong name, hostname check turned off | Connected, no error | Connected with `-k` |
 
 The last row is the trap from this module's opening. Turn off the name check, as `s_client` does unless you pass `-verify_hostname`, and a perfectly valid certificate for the wrong host is accepted.
 
@@ -759,18 +714,6 @@ The last row is the trap from this module's opening. Turn off the name check, as
 ### The name lives in the SAN, not the CN
 
 Clients compare the host name with the **Subject Alternative Name** list. The old Common Name (CN) is ignored when a SAN is present, and public CAs must put every name in the SAN. Our CN test above proves it on Rocky: a CN that matched did not help. Read the names with `openssl x509 -noout -ext subjectAltName -in cert.pem`.
-
-<div class="quiz" data-answer="3" markdown>
-
-`openssl s_client -connect api.lab.example:443 </dev/null` prints `Verify return code: 0 (ok)`. What has been checked?
-
-- Chain, dates and the name `api.lab.example`
-- Only the name
-- Chain and dates, but not the name
-
-Right. `s_client` does not check the host name unless you add `-verify_hostname api.lab.example`. curl, Python and browsers always check it.
-
-</div>
 
 ### Lifetimes are shrinking
 
@@ -916,13 +859,13 @@ A few Rocky specifics worth knowing:
 
 **What do you need to know?**
 
-<button data-goto="sclient">What a server sends</button> <button data-goto="curl">What my application sees</button> <button data-goto="peek">The exact key shares and sizes</button> <button data-goto="x509">What is in a certificate file</button> <button data-goto="gnutls">Does GnuTLS agree?</button> <button data-goto="scan">Everything a server accepts</button>
+<button data-goto="sclient">What a server sends</button> <button data-goto="curl">What my application sees</button> <button data-goto="peek">The exact key shares and sizes</button> <button data-goto="x509">What is in a certificate file</button> <button data-goto="scan">Everything a server accepts</button>
 
 </div>
 
 <div class="node" data-id="sclient" markdown>
 
-**`openssl s_client -connect HOST:PORT -servername HOST -showcerts </dev/null`.** The raw server view: the chain as sent, group, suite, verify code. Add `-verify_hostname HOST` to check the name, and `-groups X25519` or `-tls1_2` to force a choice.
+**`openssl s_client -connect HOST:PORT -servername HOST -showcerts </dev/null`.** The raw server view: the chain as sent, group, suite, verify code. Add `-verify_hostname HOST` to check the name, and `-groups X25519` or `-tls1_2` to force a choice. For a second library's opinion, the one Cockpit uses, run `gnutls-cli -p PORT HOST` from `gnutls-utils`.
 
 </div>
 
@@ -941,12 +884,6 @@ A few Rocky specifics worth knowing:
 <div class="node" data-id="x509" markdown>
 
 **`openssl x509 -in cert.pem -noout -subject -issuer -dates -ext subjectAltName,keyUsage,extendedKeyUsage`.** No network needed. Lab 5 reads a certificate this way.
-
-</div>
-
-<div class="node" data-id="gnutls" markdown>
-
-**`gnutls-cli -p PORT HOST`** from the `gnutls-utils` package. A second library, the one Cockpit uses, with its own view of the policy.
 
 </div>
 
@@ -1018,15 +955,7 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
 
 ### The secret host name
 
-**Symptom.** A penetration tester's report lists `payroll-new.internal.example.com`, a host that is not in public DNS.
-
-**Evidence.** A search for the domain on crt.sh lists a certificate issued last month whose SAN includes that name.
-
-**Reasoning.** Someone requested a public certificate for an internal host. Certificate Transparency logs every public certificate, so the name became public the day it was issued.
-
-**Fix.** Use a private CA for internal names, and treat the leaked name as public from now on.
-
-**Check.** New internal certificates no longer appear on crt.sh for the domain.
+**Symptom.** A penetration test report lists `payroll-new.internal.example.com`, a host that is not in public DNS. **Evidence.** crt.sh lists a certificate issued last month whose SAN includes that name. **Reasoning.** Someone requested a public certificate for an internal host, and CT published the name the day it was issued. **Fix.** Use a private CA for internal names, and treat the leaked name as public from now on. **Check.** New internal certificates no longer appear on crt.sh for the domain.
 
 ??? question "Diagnose it: your turn"
     A team switched a Rocky 10.3 build host to `FUTURE` to "be quantum-safe". Builds now fail to download from an old internal artifact server with `ssl/tls alert handshake failure`. The same download works from a DEFAULT host. What is happening, and what are two good fixes?
@@ -1203,14 +1132,7 @@ sudo cp lab-ca.crt /etc/containers/certs.d/registry.lab:5000/ca.crt
 
         That output was captured on Rocky 10.3.
 
-    3. Do the same with `s_client`:
-
-        ```bash
-        openssl s_client -connect web.lab.example:4433 -CAfile ca.crt -sess_out sess.pem </dev/null 2>/dev/null | grep -E '^(New|Reused),'
-        openssl s_client -connect web.lab.example:4433 -CAfile ca.crt -sess_in sess.pem </dev/null 2>/dev/null | grep -E '^(New|Reused),'
-        ```
-
-        Look for a line starting `New,` the first time and `Reused,` the second. If the second also says `New,`, the first `s_client` exited before its ticket arrived; run step 2's script instead.
+    3. Optional, with `s_client`: run `openssl s_client -connect web.lab.example:4433 -CAfile ca.crt -sess_out sess.pem </dev/null`, then the same with `-sess_in sess.pem`, and look for a line starting `New,` the first time and `Reused,` the second. If both say `New,`, the first run exited before its ticket arrived; trust the script instead.
 
     **Check your work:** the second connection reports resumed or `Reused,`.
 
@@ -1378,14 +1300,6 @@ The server name (SNI), the offered groups and the key shares. Not the certificat
 
 <div class="card" markdown>
 
-Why does a TLS 1.3 suite name have only a cipher and a hash?
-
-Key exchange and signature are negotiated separately. The hash drives the HKDF key schedule.
-
-</div>
-
-<div class="card" markdown>
-
 Why is 0-RTT data dangerous?
 
 It is protected only by the ticket, with nothing fresh, so an observer can replay it. Only idempotent requests may use it.
@@ -1397,14 +1311,6 @@ It is protected only by the ticket, with nothing fresh, so an observer can repla
 `Verify return code: 0 (ok)` from `s_client`: what was not checked?
 
 The host name, unless you passed `-verify_hostname`.
-
-</div>
-
-<div class="card" markdown>
-
-Maximum public certificate lifetime today, and in March 2029?
-
-200 days since 2026-03-15; 100 days from 2027-03-15; 47 days from 2029-03-15.
 
 </div>
 
