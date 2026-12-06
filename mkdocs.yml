@@ -42,9 +42,11 @@ extra_css:
   - stylesheets/extra.css
   - stylesheets/widgets.css
   - stylesheets/series.css
+  - stylesheets/crypto.css
 
 extra_javascript:
   - javascripts/widgets.js
+  - javascripts/crypto-widgets.js
 
 extra:
   # Base URL for man page references written as [[man:systemctl(1)]].

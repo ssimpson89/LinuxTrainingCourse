@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" role="img" aria-labelledby="m60-four-promises-title m60-four-promises-desc">
+<title id="m60-four-promises-title">Four promises and the tool for each</title>
+<desc id="m60-four-promises-desc">Four panels. Secrecy: a hatched ciphertext box under a closed padlock, made by a cipher. Integrity: a plain message with a fingerprint tag, made by a hash or MAC. Authenticity: a message with a wax seal, made by a MAC or signature. Agreement: two machines send outlined public shares across the wire and each ends with the same filled secret key, made by a key exchange or KEM.</desc>
+<defs>
+<pattern id="m60-four-promises-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-secrecy" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="p-secrecy" data-show="1-" data-hl="1">
+<rect x="6" y="6" width="168" height="112" rx="8"/>
+<rect class="hatch" x="22" y="48" width="64" height="40" rx="3" fill="url(#m60-four-promises-hatch)"/>
+<rect x="104" y="52" width="36" height="30" rx="4"/>
+<path d="M110 52v-9a12 12 0 0 1 24 0v9"/>
+<circle class="solid" cx="122" cy="66" r="3"/>
+<text x="22" y="30">Secrecy</text>
+<text class="muted" x="22" y="108">cipher</text>
+</g>
+<g class="p-integrity" data-show="2-" data-hl="2">
+<rect x="186" y="6" width="168" height="112" rx="8"/>
+<rect x="202" y="42" width="52" height="48" rx="3"/>
+<path class="muted" d="M210 54h36M210 64h36M210 74h24"/>
+<path d="M276 50a14 14 0 0 1 28 0v14a14 14 0 0 1-28 0zM283 52a7 7 0 0 1 14 0v10a7 7 0 0 1-14 0zM290 54v8"/>
+<path d="M254 66h22"/>
+<text x="202" y="30">Integrity</text>
+<text class="muted" x="202" y="108">hash or MAC</text>
+</g>
+<g class="p-authenticity" data-show="3-" data-hl="3">
+<rect x="6" y="132" width="168" height="112" rx="8"/>
+<rect x="22" y="166" width="52" height="48" rx="3"/>
+<path class="muted" d="M30 178h36M30 188h36M30 198h24"/>
+<circle cx="112" cy="190" r="20"/>
+<path d="M112 177l4 9 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z"/>
+<path d="M74 190h18"/>
+<text x="22" y="156">Authenticity</text>
+<text class="muted" x="22" y="236">MAC or signature</text>
+</g>
+<g class="p-agreement" data-show="4-" data-hl="4">
+<rect x="186" y="132" width="168" height="112" rx="8"/>
+<rect x="198" y="170" width="26" height="20" rx="2"/>
+<rect x="316" y="166" width="26" height="28" rx="2"/>
+<path class="wire" d="M270 164v56"/>
+<circle cx="252" cy="174" r="6"/>
+<circle cx="288" cy="186" r="6"/>
+<path d="M230 174h16M258 174h22M282 186h-24M294 186h18"/>
+<circle class="solid" cx="211" cy="206" r="5"/>
+<path class="solid" d="M215 205h12v3h-12z"/>
+<circle class="solid" cx="329" cy="206" r="5"/>
+<path class="solid" d="M319 205h-12v3h12z"/>
+<text x="202" y="156">Agreement</text>
+<text class="muted" x="202" y="236">key exchange or KEM</text>
+</g>
+</svg>
