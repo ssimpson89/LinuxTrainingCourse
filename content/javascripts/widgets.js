@@ -4,7 +4,8 @@
  * the page still reads sensibly with JavaScript disabled. See STYLE.md for the
  * authoring syntax of each widget.
  *
- *   .stepper   – walk through ordered steps (Prev / Next, progress bar)
+ *   .stepper   – walk through ordered steps (Prev / Next, progress bar);
+ *                with data-scene, one shared figure changes with each step
  *   .quiz      – multiple-choice checkpoint with retry and explanation
  *   .layers    – clickable stack diagram (pick a layer, read its detail)
  *   .decision  – branching troubleshooting tree
@@ -39,6 +40,28 @@
     return true;
   }
 
+  // Range grammar for scene parts: "3" (only step 3), "2-" (step 2 onward),
+  // "1-3" (steps 1 to 3), "2,4" (steps 2 and 4). Combine with commas.
+  function inRange(spec, n) {
+    return String(spec).split(",").some(function (part) {
+      var m = part.trim().match(/^(\d+)(-(\d*))?$/);
+      if (!m) return false;
+      var lo = +m[1];
+      var hi = m[2] ? (m[3] ? +m[3] : Infinity) : lo;
+      return n >= lo && n <= hi;
+    });
+  }
+
+  function showScene(scene, n) {
+    scene.dataset.step = n;
+    Array.prototype.forEach.call(scene.querySelectorAll("[data-show]"), function (part) {
+      part.classList.toggle("is-off", !inRange(part.getAttribute("data-show"), n));
+    });
+    Array.prototype.forEach.call(scene.querySelectorAll("[data-hl]"), function (part) {
+      part.classList.toggle("is-hl", inRange(part.getAttribute("data-hl"), n));
+    });
+  }
+
   /* ---------------------------------------------------------------- stepper */
 
   function initStepper(root) {
@@ -55,6 +78,7 @@
     var controls = el("div", "stepper__controls");
     var prev = el("button", "stepper__btn", "← Back");
     var count = el("span", "stepper__count");
+    count.setAttribute("aria-live", "polite");
     var next = el("button", "stepper__btn stepper__btn--primary", "Next →");
     prev.type = next.type = "button";
     controls.append(prev, count, next);
@@ -73,14 +97,20 @@
       stage.appendChild(step);
     });
 
-    root.append(nav, bar, stage, controls);
+    // Scene stepper: one shared figure.scene (first child) sits above the
+    // steps. Its [data-show] / [data-hl] parts follow the current step.
+    var scene = root.hasAttribute("data-scene") ? children(root, "figure.scene")[0] : null;
+    if (scene) root.append(nav, bar, scene, stage, controls);
+    else root.append(nav, bar, stage, controls);
 
     function show(i) {
       current = Math.max(0, Math.min(steps.length - 1, i));
       steps.forEach(function (s, j) {
         s.classList.toggle("is-active", j === current);
         s.setAttribute("aria-hidden", j === current ? "false" : "true");
+        s.inert = j !== current;
       });
+      if (scene) showScene(scene, current + 1);
       Array.prototype.forEach.call(nav.querySelectorAll(".stepper__pill"), function (p, j) {
         p.classList.toggle("is-active", j === current);
         p.classList.toggle("is-done", j < current);
@@ -156,28 +186,67 @@
 
   /* ----------------------------------------------------------------- layers */
 
+  // Bars are disclosure buttons (aria-expanded, aria-controls) that share one
+  // panel (role=region). Roving tabindex: Tab enters the stack once, arrow
+  // keys move between bars and open them, Home and End jump to the ends.
+  // data-layout="grid" lays the bars out as tiles; data-center on a layer
+  // makes its tile span the full row. Chips (.chip) written in a layer's
+  // first paragraph are copied onto its bar, so status shows before a tap.
+  var layersCount = 0;
   function initLayers(root) {
     if (!once(root, "layers")) return;
     var layers = children(root, ".layer");
     if (!layers.length) return;
+    var grid = root.dataset.layout === "grid";
+    root.classList.toggle("layers--grid", grid);
+    var uid = "layers-" + ++layersCount;
+    var active = -1;
 
     var wrap = el("div", "layers__wrap");
     var stack = el("div", "layers__stack");
-    stack.setAttribute("role", "tablist");
     var panel = el("div", "layers__panel");
+    panel.id = uid + "-panel";
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", "Details");
     var hint = el("p", "layers__hint", root.dataset.hint || "Click a layer to see what it does.");
 
-    layers.forEach(function (layer, i) {
+    var bars = layers.map(function (layer, i) {
       var b = el("button", "layers__bar");
       b.type = "button";
-      b.setAttribute("role", "tab");
+      b.id = uid + "-bar-" + i;
+      b.setAttribute("aria-expanded", "false");
+      b.setAttribute("aria-controls", panel.id);
+      b.tabIndex = i === 0 ? 0 : -1;
       b.style.setProperty("--layer-i", i);
       b.style.setProperty("--layer-n", layers.length);
-      b.append(el("span", "layers__label", layer.dataset.label || "Layer " + (i + 1)));
+      var text = el("span", "layers__text");
+      text.append(el("span", "layers__label", layer.dataset.label || "Layer " + (i + 1)));
+      var first = layer.querySelector(":scope > p");
+      var chips = first ? first.querySelectorAll(".chip") : [];
+      if (chips.length) {
+        var row = el("span", "layers__chips");
+        Array.prototype.forEach.call(chips, function (c) { row.appendChild(c.cloneNode(true)); });
+        text.append(row);
+      }
+      b.append(text);
       if (layer.dataset.tag) b.append(el("span", "layers__tag", layer.dataset.tag));
+      if (layer.hasAttribute("data-center")) b.classList.add("layers__bar--center");
       b.addEventListener("click", function () { show(i); });
+      b.addEventListener("keydown", function (e) {
+        var to = null;
+        if (e.key === "ArrowDown" || e.key === "ArrowRight") to = (i + 1) % layers.length;
+        if (e.key === "ArrowUp" || e.key === "ArrowLeft") to = (i - 1 + layers.length) % layers.length;
+        if (e.key === "Home") to = 0;
+        if (e.key === "End") to = layers.length - 1;
+        if (to === null) return;
+        e.preventDefault();
+        show(to);
+        bars[to].focus();
+      });
       stack.appendChild(b);
+      layer.inert = true;
       panel.appendChild(layer);
+      return b;
     });
 
     panel.insertBefore(hint, panel.firstChild);
@@ -185,12 +254,22 @@
     root.appendChild(wrap);
 
     function show(i) {
+      active = i;
       hint.hidden = true;
-      layers.forEach(function (l, j) { l.classList.toggle("is-active", j === i); });
-      Array.prototype.forEach.call(stack.children, function (b, j) {
-        b.classList.toggle("is-active", j === i);
-        b.setAttribute("aria-selected", j === i ? "true" : "false");
+      layers.forEach(function (l, j) {
+        l.classList.toggle("is-active", j === i);
+        l.inert = j !== i;
       });
+      bars.forEach(function (b, j) {
+        b.classList.toggle("is-active", j === i);
+        b.setAttribute("aria-expanded", j === i ? "true" : "false");
+        b.tabIndex = j === i ? 0 : -1;
+      });
+      panel.setAttribute("aria-label", layers[i].dataset.label || "Details");
+      if (grid && window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+        var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        panel.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+      }
     }
 
     if (root.dataset.open != null) show(parseInt(root.dataset.open, 10) || 0);
@@ -214,7 +293,10 @@
     var reset = el("button", "stepper__btn", "Start over");
     back.type = reset.type = "button";
     controls.append(back, reset);
-    nodes.forEach(function (n) { stage.appendChild(n); });
+    nodes.forEach(function (n) {
+      n.tabIndex = -1;
+      stage.appendChild(n);
+    });
     root.append(trail, stage, controls);
 
     root.addEventListener("click", function (e) {
@@ -235,10 +317,14 @@
       if (!byId[id]) return;
       history.push({ id: id, label: label });
       render(id);
+      byId[id].focus({ preventScroll: true });
     }
 
     function render(id) {
-      nodes.forEach(function (n) { n.classList.toggle("is-active", n === byId[id]); });
+      nodes.forEach(function (n) {
+        n.classList.toggle("is-active", n === byId[id]);
+        n.inert = n !== byId[id];
+      });
       trail.textContent = "";
       trail.appendChild(el("span", "decision__crumb", "Start"));
       history.forEach(function (h) { trail.appendChild(el("span", "decision__crumb", h.label)); });

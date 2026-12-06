@@ -1210,5 +1210,124 @@
   .md-typeset input[inputmode] { font-size: 16px; }
   .quiz__choice,
   .md-typeset .decision__choice,
-  .stepper__btn { min-height: 44px; }
+  .stepper__btn,
+  .stepper__pill,
+  .layers__bar { min-height: 44px; }
+}
+
+/* ------------------------------------------------- layers: grid layout */
+/* data-layout="grid" (set as .layers--grid by widgets.js): bars become tiles
+   with the shared panel full width below. data-center tiles span the row. */
+
+.layers__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.layers__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  font-weight: 500;
+}
+
+.layers--grid .layers__wrap {
+  grid-template-columns: 1fr;
+}
+
+.layers--grid .layers__stack {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.4rem;
+}
+
+.layers--grid .layers__bar {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.layers--grid .layers__bar:hover {
+  transform: none;
+}
+
+.layers--grid .layers__bar--center {
+  grid-column: 1 / -1;
+}
+
+/* ------------------------------------------------------- scene stepper */
+/* <div class="stepper" data-scene markdown> whose first child is
+   <figure class="cfig scene">. widgets.js toggles .is-off and .is-hl on the
+   figure's [data-show] and [data-hl] parts. With no classes (JS off, print)
+   the figure shows the complete final picture. */
+
+.scene [data-show],
+.scene [data-hl] {
+  transition: opacity var(--course-ease), stroke-dashoffset 400ms ease,
+    stroke-width var(--course-ease), background-color var(--course-ease);
+}
+
+.scene .is-off {
+  opacity: 0.12;
+}
+
+.scene svg .draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.scene svg .draw.is-off {
+  stroke-dashoffset: 1;
+}
+
+/* Highlight is never colour alone: thicker stroke in SVG, outline and bold
+   weight on log lines. */
+.scene svg .is-hl,
+.scene svg .is-hl :is(rect, circle, ellipse, path, line, polyline, polygon) {
+  stroke: var(--md-accent-fg-color);
+  stroke-width: 3;
+}
+
+.scene .scene-log .is-hl {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--md-accent-fg-color) 16%, transparent);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ print */
+
+@media print {
+  .stepper__stage,
+  .decision__stage,
+  .layers__panel {
+    display: block;
+  }
+
+  .stepper__stage > .step:not(.is-active),
+  .decision__stage > .node:not(.is-active),
+  .layers__panel > .layer:not(.is-active) {
+    visibility: visible;
+    margin-bottom: 0.8rem;
+  }
+
+  .layers__panel > .layer::before {
+    content: attr(data-label);
+    display: block;
+    font-weight: 750;
+  }
+
+  .stepper__nav,
+  .stepper__bar,
+  .stepper__controls,
+  .decision__controls,
+  .layers__hint,
+  .layers__stack {
+    display: none;
+  }
+
+  .scene .is-off { opacity: 1; }
+  .scene svg .draw.is-off { stroke-dashoffset: 0; }
 }
