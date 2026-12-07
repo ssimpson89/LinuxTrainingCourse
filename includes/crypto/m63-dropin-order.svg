@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 262" role="img" aria-labelledby="m63-dropin-order-title m63-dropin-order-desc">
+<title id="m63-dropin-order-title">sshd drop-ins are read in name order and the first value wins</title>
+<desc id="m63-dropin-order-desc">The main sshd_config includes every file in sshd_config.d in name order, drawn top to bottom. First 10-mine.conf, which sets Ciphers: it is read first, so it wins. Then the 40 file with crypto-policies in its name, which includes the policy's opensshserver.config. Then the 50 file with the other defaults. Last 60-mine.conf, which also sets Ciphers: it is struck through, because a value was already set and sshd ignores it.</desc>
+<g class="muted">
+<path d="M12 40v200M8 234l4 6 4-6"/>
+<text x="22" y="20">sshd_config: Include sshd_config.d/*.conf</text>
+</g>
+<g class="accent">
+<rect x="28" y="34" width="326" height="44" rx="4"/>
+<text x="38" y="52">10-mine.conf</text>
+<text x="38" y="70">Ciphers aes256-gcm… (read first: wins)</text>
+</g>
+<g class="ink">
+<rect x="28" y="86" width="326" height="44" rx="4"/>
+<text x="38" y="104">40-…crypto-policies.conf</text>
+<text class="muted" x="38" y="122">Include …/opensshserver.config</text>
+<rect x="28" y="138" width="326" height="44" rx="4"/>
+<text x="38" y="156">50-….conf</text>
+<text class="muted" x="38" y="174">other defaults, no crypto lines</text>
+</g>
+<g class="ghost">
+<rect class="ink" x="28" y="190" width="326" height="44" rx="4"/>
+<text x="38" y="208">60-mine.conf</text>
+<text x="38" y="226">Ciphers chacha20… (ignored)</text>
+</g>
+<path class="accent" d="M34 222h206"/>
+<text class="muted" x="22" y="256">read order, top to bottom</text>
+</svg>

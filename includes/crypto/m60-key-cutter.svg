@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 270" role="img" aria-labelledby="m60-key-cutter-title m60-key-cutter-desc">
+<title id="m60-key-cutter-title">One key cutter for the whole system</title>
+<desc id="m60-key-cutter-desc">Three noise sources on the left (timing jitter, the CPU random instruction and a seed from the boot loader) feed one kernel random generator in the centre. Once it is seeded, spokes on the right carry fresh secret bytes to a password salt, a nonce, a TLS session key, an SSH host key and a LUKS key. Three doors at the bottom, getrandom, /dev/urandom and /dev/random, all open onto the same generator.</desc>
+<g class="muted" data-show="1-" data-hl="1">
+<text x="8" y="58">timing jitter</text>
+<text x="8" y="124">CPU RNG</text>
+<text x="8" y="190">boot seed</text>
+<path class="draw" pathLength="1" d="M96 54L140 110"/>
+<path class="draw" pathLength="1" d="M80 120H134"/>
+<path class="draw" pathLength="1" d="M80 186L140 132"/>
+</g>
+<g class="p-secrecy" data-show="2-" data-hl="2">
+<text x="160" y="74" text-anchor="middle">kernel CRNG</text>
+<circle cx="166" cy="121" r="30"/>
+<circle class="solid" cx="166" cy="121" r="13"/>
+</g>
+<g class="p-secrecy" data-show="3-" data-hl="3">
+<path class="draw" pathLength="1" d="M192 106L234 36"/>
+<path class="draw" pathLength="1" d="M195 114L234 78"/>
+<path class="draw" pathLength="1" d="M196 121H234"/>
+<path class="draw" pathLength="1" d="M195 128L234 164"/>
+<path class="draw" pathLength="1" d="M192 136L234 206"/>
+<g class="solid"><circle cx="242" cy="36" r="4"/><circle cx="242" cy="78" r="4"/><circle cx="242" cy="121" r="4"/><circle cx="242" cy="164" r="4"/><circle cx="242" cy="206" r="4"/></g>
+<text x="254" y="41">salt</text>
+<text x="254" y="83">nonce</text>
+<text x="254" y="126">TLS key</text>
+<text x="254" y="169">SSH host key</text>
+<text x="254" y="211">LUKS key</text>
+</g>
+<g class="ink" data-show="4-" data-hl="4">
+<path d="M166 151V224M52 224H310M52 224V244M166 224V244M310 224V244"/>
+<text x="8" y="260">getrandom()</text>
+<text x="166" y="260" text-anchor="middle">/dev/urandom</text>
+<text x="352" y="260" text-anchor="end">/dev/random</text>
+</g>
+</svg>

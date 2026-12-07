@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 276" role="img" aria-labelledby="m65-hybrid-kex-title m65-hybrid-kex-desc">
+<title id="m65-hybrid-kex-title">mlkem768x25519-sha256: two exchanges, one hash, one signature</title>
+<desc id="m65-hybrid-kex-desc">Time flows down, client on the left, server on the right, the public wire in the middle. Step 1: the client sends an open ML-KEM padlock and an X25519 share, both outlined because they are public. Step 2: the server seals a fresh secret inside the padlock and sends the sealed box, drawn hatched, plus its own X25519 share. Step 3: each side now holds two filled secrets, one from ML-KEM and one from X25519. Step 4: each side hashes the two secrets together with SHA-256 into one filled key K. Step 5: the server's host key signs the exchange, and the client checks that signature against known_hosts. Nothing filled crosses the wire.</desc>
+<defs>
+<pattern id="m65-hybrid-kex-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-agreement" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="muted">
+<text x="8" y="16">client</text>
+<text x="352" y="16" text-anchor="end">server</text>
+</g>
+<path class="wire" d="M180 24v248"/>
+<g class="p-agreement">
+<rect x="8" y="28" width="150" height="44" rx="4"/>
+<text x="18" y="46">1 open padlock</text>
+<text x="18" y="64">+ X25519 share</text>
+<path d="M160 50H198M192 46l6 4-6 4"/>
+<rect x="171" y="38" width="18" height="14" rx="2"/>
+<path d="M174 38v-5a5 5 0 0 1 10 0"/>
+<rect x="202" y="28" width="150" height="44" rx="4"/>
+<text class="muted" x="212" y="46">receives both</text>
+<text class="muted" x="212" y="64">public parts</text>
+<rect x="202" y="84" width="150" height="44" rx="4"/>
+<text x="212" y="102">2 seals a secret</text>
+<text x="212" y="120">+ X25519 share</text>
+<path d="M200 106H162M168 102l-6 4 6 4"/>
+<rect class="hatch" x="170" y="88" width="20" height="14" rx="2" fill="url(#m65-hybrid-kex-hatch)"/>
+<rect x="8" y="140" width="150" height="44" rx="4"/>
+<rect x="202" y="140" width="150" height="44" rx="4"/>
+<text x="18" y="158">3 two secrets</text>
+<text x="212" y="158">3 two secrets</text>
+<circle class="solid" cx="20" cy="172" r="5"/>
+<circle class="solid" cx="96" cy="172" r="5"/>
+<circle class="solid" cx="214" cy="172" r="5"/>
+<circle class="solid" cx="290" cy="172" r="5"/>
+<g class="muted">
+<text x="28" y="177">ML-KEM</text>
+<text x="104" y="177">X25519</text>
+<text x="222" y="177">ML-KEM</text>
+<text x="298" y="177">X25519</text>
+</g>
+<rect x="8" y="196" width="150" height="30" rx="4"/>
+<rect x="202" y="196" width="150" height="30" rx="4"/>
+<text x="18" y="216">4 SHA-256 into K</text>
+<text x="212" y="216">4 SHA-256 into K</text>
+<circle class="solid" cx="146" cy="211" r="5"/>
+<circle class="solid" cx="340" cy="211" r="5"/>
+</g>
+<g class="p-authenticity">
+<rect x="202" y="238" width="150" height="30" rx="4"/>
+<text x="212" y="258">5 host key signs</text>
+<path d="M200 253H162M168 249l-6 4 6 4"/>
+<circle cx="180" cy="253" r="7"/>
+<rect x="8" y="238" width="150" height="30" rx="4"/>
+<text x="18" y="258">5 known_hosts</text>
+</g>
+</svg>

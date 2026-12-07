@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 322" role="img" aria-labelledby="m66-groups-line-title m66-groups-line-desc">
+<title id="m66-groups-line-title">How one Groups line becomes two key shares</title>
+<desc id="m66-groups-line-desc">The OpenSSL Groups line is drawn as two trays split by a slash. Tray 1 holds the post-quantum hybrids in order: X25519MLKEM768 marked with a star, then SecP256r1MLKEM768, then SecP384r1MLKEM1024. Tray 2 holds the classical groups: X25519 marked with a star, then secp256r1, X448 and more. An arrow runs from each starred group down to the ClientHello at the bottom, which carries two key shares: a long box for the hybrid share and a very short box for the X25519 share. The other groups are only listed by name, with no share sent.</desc>
+<g class="p-agreement">
+<text x="14" y="16">tray 1: post-quantum hybrids</text>
+<rect x="4" y="22" width="352" height="128" rx="6"/>
+<rect class="accent" x="14" y="32" width="172" height="30" rx="4"/>
+<text x="22" y="52">* X25519MLKEM768</text>
+<rect x="14" y="70" width="172" height="30" rx="4"/>
+<text x="22" y="90">SecP256r1MLKEM768</text>
+<rect x="14" y="108" width="172" height="30" rx="4"/>
+<text x="22" y="128">SecP384r1MLKEM1024</text>
+</g>
+<g class="muted">
+<text x="196" y="90">* sends a key share</text>
+<text x="196" y="108">others: listed only</text>
+</g>
+<g class="ink">
+<text x="14" y="170">/ tray 2: classical</text>
+<rect x="4" y="176" width="352" height="50" rx="6"/>
+<rect class="accent" x="14" y="186" width="92" height="30" rx="4"/>
+<text x="22" y="206">* X25519</text>
+<rect x="114" y="186" width="88" height="30" rx="4"/>
+<text x="122" y="206">secp256r1</text>
+<rect x="210" y="186" width="56" height="30" rx="4"/>
+<text x="218" y="206">X448</text>
+<text class="muted" x="276" y="206">…</text>
+</g>
+<g class="accent">
+<path class="draw" pathLength="1" d="M186 47H340V284M334 278l6 6 6-6"/>
+<path class="draw" pathLength="1" d="M60 216V284M54 278l6 6 6-6"/>
+</g>
+<g class="p-agreement">
+<rect x="4" y="252" width="352" height="66" rx="6"/>
+<text x="76" y="270">ClientHello: two key shares</text>
+<rect x="56" y="288" width="8" height="22" rx="2"/>
+<rect x="90" y="288" width="256" height="22" rx="2"/>
+<text class="muted" x="98" y="304">hybrid share</text>
+</g>
+</svg>

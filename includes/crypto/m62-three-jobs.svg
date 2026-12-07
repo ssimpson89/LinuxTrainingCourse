@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 290" role="img" aria-labelledby="m62-three-jobs-title m62-three-jobs-desc">
+<title id="m62-three-jobs-title">Three public-key jobs</title>
+<desc id="m62-three-jobs-desc">Three rows, client on the left, server on the right, a dashed public wire between them. Row 1, exchange: each side sends an outlined public share across the wire, and each ends with the same filled secret. Row 2, KEM: the client sends an outlined open padlock, the server seals a fresh filled secret into a hatched box and sends the box back, and the client ends with the same filled secret. Row 3, signature: a filled private key puts an outlined seal on a document, the document and seal cross the wire, and an outlined public key checks the seal with a tick.</desc>
+<defs>
+<pattern id="m62-three-jobs-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-agreement" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="muted">
+<text x="8" y="16">client</text>
+<text x="160" y="16" text-anchor="end">server</text>
+</g>
+<path class="wire" d="M84 24v252"/>
+<g class="p-agreement">
+<circle cx="24" cy="44" r="8"/>
+<circle cx="144" cy="44" r="8"/>
+<path d="M36 40H126M120 36l6 4-6 4M132 52H42M48 48l-6 4 6 4"/>
+<rect class="solid" x="16" y="64" width="16" height="12" rx="2"/>
+<rect class="solid" x="136" y="64" width="16" height="12" rx="2"/>
+<text x="176" y="44">Exchange</text>
+<text class="muted" x="176" y="62">both sides compute</text>
+<text class="muted" x="176" y="78">the same secret</text>
+</g>
+<g class="p-agreement">
+<rect x="12" y="124" width="24" height="18" rx="3"/>
+<path d="M32 124v-8a8 8 0 0 0-16 0v-3"/>
+<path d="M42 132H124M118 128l6 4-6 4"/>
+<rect class="solid" x="136" y="122" width="16" height="12" rx="2"/>
+<rect class="hatch" x="120" y="150" width="36" height="20" rx="3" fill="url(#m62-three-jobs-hatch)"/>
+<path d="M116 160H44M50 156l-6 4 6 4"/>
+<rect class="solid" x="16" y="176" width="16" height="12" rx="2"/>
+<text x="176" y="134">KEM</text>
+<text class="muted" x="176" y="152">seal a fresh secret</text>
+<text class="muted" x="176" y="168">in their open padlock</text>
+</g>
+<g class="p-authenticity">
+<rect x="12" y="204" width="30" height="40" rx="3"/>
+<path class="muted" d="M18 214h18M18 222h18M18 230h12"/>
+<circle cx="46" cy="242" r="8"/>
+<circle class="solid" cx="18" cy="266" r="5"/>
+<path class="solid" d="M22 264h14v4h-14z"/>
+<path d="M60 226H124M118 222l6 4-6 4"/>
+<circle cx="136" cy="222" r="5"/>
+<path d="M140 220h14v4h-14z"/>
+<path class="ink" d="M134 248l6 6 12-14"/>
+<text x="176" y="224">Sign</text>
+<text class="muted" x="176" y="242">private key seals,</text>
+<text class="muted" x="176" y="258">public key checks</text>
+</g>
+</svg>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 304" role="img" aria-labelledby="m68-runtimes-fence-title m68-runtimes-fence-desc">
+<title id="m68-runtimes-fence-title">Who takes post-quantum settings from the policy</title>
+<desc id="m68-runtimes-fence-desc">At the top, the crypto policy. Inside a fence below it sit the programs that read the policy: OpenSSL with curl, httpd and nginx, Python's ssl module, GnuTLS, NSS, OpenSSH and libssh. A tick marks them: hybrid groups come from the policy. Outside the fence, with dashed outlines, stand Java and Go, which use their own built-in group lists, so NO-PQ cannot switch them off. A third dashed box, a per-program setting such as curl's curves option or a private OPENSSL_CONF, reaches inside the fence with an arrow labelled beats the policy.</desc>
+<g class="accent">
+<rect x="110" y="4" width="140" height="28" rx="4"/>
+<text x="180" y="23" text-anchor="middle">crypto policy</text>
+<path d="M180 32v14M176 40l4 6 4-6"/>
+</g>
+<g class="ink">
+<rect x="6" y="50" width="348" height="138" rx="6"/>
+<rect x="18" y="62" width="156" height="50" rx="3"/>
+<text x="28" y="82">OpenSSL</text>
+<text class="muted" x="28" y="102">curl, httpd, nginx</text>
+<rect x="186" y="62" width="156" height="50" rx="3"/>
+<text x="196" y="82">Python ssl</text>
+<text class="muted" x="196" y="102">same OpenSSL</text>
+<rect x="18" y="120" width="100" height="28" rx="3"/>
+<text x="28" y="139">GnuTLS</text>
+<rect x="130" y="120" width="100" height="28" rx="3"/>
+<text x="140" y="139">NSS</text>
+<rect x="242" y="120" width="100" height="28" rx="3"/>
+<text x="252" y="139">OpenSSH</text>
+<rect x="18" y="154" width="100" height="26" rx="3"/>
+<text x="28" y="172">libssh</text>
+</g>
+<g class="q-ok">
+<path d="M140 166l5 6 10-12"/>
+<text x="162" y="174">from the policy</text>
+</g>
+<text class="muted" x="8" y="210">outside the fence</text>
+<g class="wire">
+<rect x="6" y="218" width="96" height="40" rx="3"/>
+<rect x="110" y="218" width="96" height="40" rx="3"/>
+<rect x="214" y="218" width="140" height="78" rx="3"/>
+</g>
+<g class="ink">
+<text x="14" y="236">Java</text>
+<text class="muted" x="14" y="252">own groups</text>
+<text x="118" y="236">Go</text>
+<text class="muted" x="118" y="252">own groups</text>
+<text x="222" y="236">app setting</text>
+<text class="muted" x="222" y="254">--curves</text>
+<text class="muted" x="222" y="272">OPENSSL_CONF</text>
+</g>
+<g class="accent">
+<path d="M300 218v-50M296 174l4-6 4 6"/>
+<text x="8" y="290">beats the policy, both ways</text>
+<path d="M204 286h10"/>
+</g>
+</svg>

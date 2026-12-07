@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 236" role="img" aria-labelledby="m64-passport-chain-title m64-passport-chain-desc">
+<title id="m64-passport-chain-title">A certificate chain is a passport with two signatures behind it</title>
+<desc id="m64-passport-chain-desc">Three documents stacked on the left. At the top, the leaf certificate is a passport for web.lab.example, valid for a few weeks. Below it, the intermediate CA signs the leaf. At the bottom, the root CA signs the intermediate. A bracket marks the leaf and intermediate as the part the server sends. On the right, the client's trust store already holds a copy of the root, joined to the root by a dashed line; the root itself is never sent.</desc>
+<g class="ink">
+<rect x="6" y="8" width="172" height="62" rx="6"/>
+<text x="16" y="28">Leaf: the passport</text>
+<text class="muted" x="16" y="46">SAN web.lab.example</text>
+<text class="muted" x="16" y="62">valid for weeks</text>
+</g>
+<g class="p-authenticity">
+<path d="M60 90v-18M55 78l5-6 5 6"/>
+<text x="72" y="86">signs</text>
+<rect x="6" y="92" width="172" height="50" rx="6"/>
+<text x="16" y="112">Intermediate CA</text>
+<text class="muted" x="16" y="130">the embassy letter</text>
+<path d="M60 162v-18M55 150l5-6 5 6"/>
+<text x="72" y="158">signs</text>
+<rect x="6" y="164" width="172" height="50" rx="6"/>
+<text x="16" y="184">Root CA</text>
+<text class="muted" x="16" y="202">the government seal</text>
+</g>
+<g class="muted">
+<path d="M186 8h8v134h-8"/>
+<text x="204" y="56">sent by the</text>
+<text x="204" y="74">server, leaf</text>
+<text x="204" y="92">first</text>
+</g>
+<g class="accent">
+<path class="wire" d="M178 189h26"/>
+<rect x="204" y="150" width="150" height="80" rx="6"/>
+<text x="214" y="170">your trust store</text>
+<rect x="214" y="178" width="96" height="24" rx="4"/>
+<text x="222" y="195">root copy</text>
+<text class="muted" x="214" y="222">never sent</text>
+</g>
+</svg>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 224" role="img" aria-labelledby="m67-two-padlocks-title m67-two-padlocks-desc">
+<title id="m67-two-padlocks-title">A hybrid: two padlocks on one chain</title>
+<desc id="m67-two-padlocks-desc">One chain runs across the top. Two padlocks hang on it: X25519 on the left and ML-KEM on the right. A red ring around X25519 carries the words Shor breaks; ML-KEM is marked holds. Each padlock yields one filled secret, and both secrets flow into one box labelled HKDF, which produces one filled session key. The caption reads: two secrets, one key, not double encryption.</desc>
+<path class="muted" d="M12 30h336"/>
+<g class="muted">
+<ellipse cx="100" cy="30" rx="10" ry="5"/>
+<ellipse cx="260" cy="30" rx="10" ry="5"/>
+</g>
+<g class="p-agreement">
+<path d="M84 54v-14a16 16 0 0 1 32 0v14"/>
+<rect x="64" y="54" width="72" height="46" rx="4"/>
+<text x="100" y="82" text-anchor="middle">X25519</text>
+<path d="M244 54v-14a16 16 0 0 1 32 0v14"/>
+<rect x="224" y="54" width="72" height="46" rx="4"/>
+<text x="260" y="82" text-anchor="middle">ML-KEM</text>
+<circle class="solid" cx="100" cy="150" r="5"/>
+<circle class="solid" cx="260" cy="150" r="5"/>
+<path d="M104 154l44 20M256 154l-44 20"/>
+<rect x="130" y="176" width="100" height="26" rx="4"/>
+<text x="180" y="194" text-anchor="middle">HKDF</text>
+<path d="M230 189h22"/>
+<circle class="solid" cx="262" cy="189" r="6"/>
+<path class="solid" d="M266 187h14v4h-14z"/>
+<text x="288" y="194">one key</text>
+</g>
+<g class="q-risk">
+<ellipse cx="100" cy="68" rx="52" ry="46"/>
+<text x="100" y="134" text-anchor="middle">Shor breaks</text>
+</g>
+<g class="q-ok">
+<path d="M236 124l5 6 10-12"/>
+<text x="258" y="134">holds</text>
+</g>
+<text class="muted" x="180" y="220" text-anchor="middle">two secrets, one key: not double encryption</text>
+</svg>

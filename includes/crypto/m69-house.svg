@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 330" role="img" aria-labelledby="m69-house-title m69-house-desc">
+<title id="m69-house-title">The house of locks</title>
+<desc id="m69-house-desc">A house with a pitched roof and twelve doors in four rows of three. Row one: disk, passwords, packages. Row two: boot, IMA, TPM. Row three: Kerberos, DNSSEC, VPN. Row four: keyrings, then the two front doors, TLS and SSH. Under the house, a foundation labelled key cutter, the kernel random generator, sends three lines up into the house: every door's keys are cut there.</desc>
+<g class="ink">
+<path d="M20 104L180 22L340 104Z"/>
+<rect x="20" y="104" width="320" height="162"/>
+<text class="muted" x="180" y="84" text-anchor="middle">one house, many locks</text>
+</g>
+<g class="ink">
+<g data-show="1,5" data-hl="5"><rect x="30" y="114" width="96" height="28" rx="3"/><text x="78" y="133" text-anchor="middle">Disk</text></g>
+<g data-show="1,5" data-hl="5"><rect x="132" y="114" width="96" height="28" rx="3"/><text x="180" y="133" text-anchor="middle">Passwords</text></g>
+<g data-show="1,2,4" data-hl="2,4"><rect x="234" y="114" width="96" height="28" rx="3"/><text x="282" y="133" text-anchor="middle">Packages</text></g>
+<g data-show="1,4" data-hl="4"><rect x="30" y="152" width="96" height="28" rx="3"/><text x="78" y="171" text-anchor="middle">Boot</text></g>
+<g data-show="1,4" data-hl="4"><rect x="132" y="152" width="96" height="28" rx="3"/><text x="180" y="171" text-anchor="middle">IMA</text></g>
+<g data-show="1"><rect x="234" y="152" width="96" height="28" rx="3"/><text x="282" y="171" text-anchor="middle">TPM</text></g>
+<g data-show="1-4" data-hl="2-4"><rect x="30" y="190" width="96" height="28" rx="3"/><text x="78" y="209" text-anchor="middle">Kerberos</text></g>
+<g data-show="1,2,4" data-hl="2,4"><rect x="132" y="190" width="96" height="28" rx="3"/><text x="180" y="209" text-anchor="middle">DNSSEC</text></g>
+<g data-show="1-3" data-hl="2-3"><rect x="234" y="190" width="96" height="28" rx="3"/><text x="282" y="209" text-anchor="middle">VPN</text></g>
+<g data-show="1,4" data-hl="4"><rect x="30" y="228" width="96" height="28" rx="3"/><text x="78" y="247" text-anchor="middle">Keyrings</text></g>
+</g>
+<g class="accent">
+<g data-show="1-4" data-hl="2-4"><rect x="132" y="228" width="96" height="28" rx="3"/><text x="180" y="247" text-anchor="middle">TLS</text></g>
+<g data-show="1-4" data-hl="2-4"><rect x="234" y="228" width="96" height="28" rx="3"/><text x="282" y="247" text-anchor="middle">SSH</text></g>
+</g>
+<g class="p-secrecy" data-hl="1">
+<path class="draw" data-show="1-" pathLength="1" d="M78 282V266"/>
+<path class="draw" data-show="1-" pathLength="1" d="M180 282V266"/>
+<path class="draw" data-show="1-" pathLength="1" d="M282 282V266"/>
+<rect x="20" y="282" width="320" height="32" rx="4"/>
+<circle class="solid" cx="40" cy="298" r="6"/>
+<text x="56" y="303">key cutter (kernel RNG)</text>
+</g>
+</svg>

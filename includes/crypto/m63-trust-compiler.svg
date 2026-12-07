@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" role="img" aria-labelledby="m63-trust-compiler-title m63-trust-compiler-desc">
+<title id="m63-trust-compiler-title">The trust store is compiled, except for NSS and GnuTLS</title>
+<desc id="m63-trust-compiler-desc">Two sources at the top: package roots from ca-certificates, and your own anchors in source/anchors. Both feed one compiler box, update-ca-trust. It writes four outputs: pem, used by curl, Python and other OpenSSL programs; openssl, a bundle with trust flags; java, the Java cacerts file; and edk2, for UEFI firmware. On the right, a dashed lane runs from the sources straight down to NSS and GnuTLS, which read the store live through p11-kit and need no compile step.</desc>
+<g class="ink" data-show="1-" data-hl="1">
+<rect x="6" y="6" width="128" height="40" rx="4"/>
+<text x="14" y="24">package roots</text>
+<text class="muted" x="14" y="40">ca-certificates</text>
+<rect x="142" y="6" width="134" height="40" rx="4"/>
+<text x="150" y="24">your anchors</text>
+<text class="muted" x="150" y="40">source/anchors/</text>
+</g>
+<g class="accent" data-show="2-" data-hl="2">
+<path d="M70 46v18M209 46v18M70 64h139M140 64v6M136 64l4 6 4-6"/>
+<rect x="6" y="72" width="270" height="30" rx="4"/>
+<text x="84" y="92">update-ca-trust</text>
+</g>
+<g class="ink" data-show="3-" data-hl="3">
+<path d="M40 102v12"/>
+<rect x="6" y="116" width="76" height="24" rx="3"/>
+<text x="16" y="133">pem</text>
+<rect x="6" y="146" width="76" height="24" rx="3"/>
+<text x="16" y="163">openssl</text>
+<rect x="6" y="176" width="76" height="24" rx="3"/>
+<text x="16" y="193">java</text>
+<rect x="6" y="206" width="76" height="24" rx="3"/>
+<text x="16" y="223">edk2</text>
+</g>
+<g class="muted" data-show="4-" data-hl="4">
+<path d="M82 128h12M82 158h12M82 188h12M82 218h12"/>
+<text x="100" y="133">curl, Python, OpenSSL</text>
+<text x="100" y="163">bundle with trust flags</text>
+<text x="100" y="193">Java cacerts</text>
+<text x="100" y="223">UEFI firmware</text>
+</g>
+<g data-show="5-" data-hl="5">
+<path class="wire" d="M276 26h44v178"/>
+<g class="accent">
+<path d="M316 198l4 6 4-6"/>
+<rect x="244" y="206" width="110" height="24" rx="3"/>
+<text x="254" y="223">NSS, GnuTLS</text>
+<text x="264" y="246">read live</text>
+</g>
+<text class="muted" x="326" y="120">p11</text>
+<text class="muted" x="326" y="138">kit</text>
+</g>
+</svg>

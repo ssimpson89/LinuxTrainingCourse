@@ -373,6 +373,68 @@ A second track for when you want to know how the system you run gets made. It fo
   </a>
 </div>
 
+## Locks, keys and proof (a series) { #locks-keys-and-proof }
+
+Cryptography on Rocky Linux, from AES to post-quantum. Ten modules on what each algorithm does, how Rocky's crypto policy picks them for TLS and SSH, and how to prove your server already uses hybrid post-quantum key exchange. Take it after the core track; modules 17 and 33 are good preparation.
+
+<div class="syllabus-grid">
+  <a class="syllabus-card syllabus-card--elective" href="series-locks-keys-and-proof/">
+    <span class="syllabus-card__index">Start</span>
+    <span class="syllabus-card__title">Start here</span>
+    <span class="syllabus-card__description">Four promises, one crypto strip, four reading tracks, and an honest note on what was captured on Rocky 10.3.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="60-four-promises-hashes-and-randomness/">
+    <span class="syllabus-card__index">60</span>
+    <span class="syllabus-card__title">Four promises and one key cutter</span>
+    <span class="syllabus-card__description">Randomness, hashes, MACs and password hashing: the tools that need no key pair.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="61-symmetric-ciphers-and-aead/">
+    <span class="syllabus-card__index">61</span>
+    <span class="syllabus-card__title">Locking the data</span>
+    <span class="syllabus-card__description">AES, ChaCha20, modes and AEAD, from the XOR trick to the LUKS header on your disk.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="62-key-exchange-kems-and-signatures/">
+    <span class="syllabus-card__index">62</span>
+    <span class="syllabus-card__title">Strangers agree on a secret</span>
+    <span class="syllabus-card__description">Key exchange, KEMs, signatures and forward secrecy, drawn as boxes, paint and wax seals.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="63-rockys-crypto-stack/">
+    <span class="syllabus-card__index">63</span>
+    <span class="syllabus-card__title">Rocky's crypto stack</span>
+    <span class="syllabus-card__description">OpenSSL, GnuTLS, NSS and friends under one crypto policy, one trust store and one FIPS switch.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="64-tls-under-the-hood/">
+    <span class="syllabus-card__index">64</span>
+    <span class="syllabus-card__title">TLS under the hood</span>
+    <span class="syllabus-card__description">A real Rocky 10.3 TLS 1.3 handshake, message by message, plus certificates in 2026.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="65-ssh-under-the-hood/">
+    <span class="syllabus-card__index">65</span>
+    <span class="syllabus-card__title">SSH under the hood</span>
+    <span class="syllabus-card__description">Transport, user auth and channels; host keys, who picks the algorithms, certificates and agents.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="66-the-algorithm-catalog/">
+    <span class="syllabus-card__index">66</span>
+    <span class="syllabus-card__title">The algorithm catalog</span>
+    <span class="syllabus-card__description">Every algorithm name decoded, and what LEGACY, DEFAULT, FUTURE and FIPS allow.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="67-the-quantum-threat-and-pqc/">
+    <span class="syllabus-card__index">67</span>
+    <span class="syllabus-card__title">The quantum threat and the new maths</span>
+    <span class="syllabus-card__description">Shor, Grover, harvest now decrypt later, and the new ML-KEM, ML-DSA and SLH-DSA family.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="68-post-quantum-on-rocky/">
+    <span class="syllabus-card__index">68</span>
+    <span class="syllabus-card__title">Post-quantum on Rocky</span>
+    <span class="syllabus-card__description">Prove your server already uses hybrid ML-KEM, find the gaps, and migrate calmly.</span>
+  </a>
+  <a class="syllabus-card syllabus-card--elective" href="69-house-of-locks-and-capstone/">
+    <span class="syllabus-card__index">69</span>
+    <span class="syllabus-card__title">House of locks</span>
+    <span class="syllabus-card__description">LUKS, DNSSEC, Kerberos, Secure Boot and more, then a seeded-fault capstone.</span>
+  </a>
+</div>
+
 ## Suggested paths
 
 Working straight through (00 → 20) is the best way to learn. If you have a specific goal, these shortcuts work too:

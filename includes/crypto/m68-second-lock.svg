@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 244" role="img" aria-labelledby="m68-second-lock-title m68-second-lock-desc">
+<title id="m68-second-lock-title">A second lock on the same door</title>
+<desc id="m68-second-lock-desc">A client on the left holds keys; a server door on the right holds locks. Step 1, Rocky 10.0: one classical lock, X25519, ringed in red with the words Shor breaks. Step 2, Rocky 10.1 and later: a second lock, ML-KEM, hangs beside the first on one chain, both keys travel, and the ML-KEM lock is marked holds. Step 3, an old peer: the door has only the old lock, so only the old key is used and nothing warns you. Step 4, a FUTURE client: it brings only the two-lock key set, the old door cannot take it, and the connection is refused.</desc>
+<text class="muted" x="55" y="18" text-anchor="middle">client</text>
+<text class="muted" x="300" y="18" text-anchor="middle">server door</text>
+<rect class="ink" x="8" y="28" width="94" height="170" rx="6"/>
+<rect class="ink" x="248" y="28" width="104" height="170" rx="4"/>
+<g class="p-agreement" data-hl="1,3">
+<circle cx="28" cy="66" r="9"/>
+<path d="M37 66h40m-8 0v7m-9-7v5"/>
+<text x="20" y="96">X25519</text>
+</g>
+<g class="p-agreement" data-show="2-" data-hl="2,4">
+<circle cx="28" cy="142" r="9"/>
+<path d="M37 142h40m-8 0v7m-9-7v5"/>
+<text x="20" y="172">ML-KEM</text>
+</g>
+<path class="draw wire" data-show="1-3" data-hl="3" pathLength="1" d="M102 66H272"/>
+<path class="draw wire" data-show="2,4" data-hl="4" pathLength="1" d="M102 142H272"/>
+<g class="p-agreement" data-hl="1,3">
+<path d="M279 66v-8a9 9 0 0 1 18 0v8"/>
+<rect x="272" y="66" width="32" height="24" rx="3"/>
+</g>
+<g class="p-agreement" data-show="2" data-hl="2">
+<path d="M279 142v-8a9 9 0 0 1 18 0v8"/>
+<rect x="272" y="142" width="32" height="24" rx="3"/>
+<path class="muted" d="M288 90v6m0 20v9"/>
+</g>
+<g class="q-risk" data-show="1,3">
+<ellipse cx="288" cy="74" rx="30" ry="24"/>
+<text x="300" y="114" text-anchor="middle">Shor breaks</text>
+</g>
+<g class="q-ok" data-show="2">
+<path d="M316 150l5 6 10-12"/>
+<text x="300" y="188" text-anchor="middle">holds</text>
+</g>
+<text class="muted" x="175" y="56" text-anchor="middle" data-show="3">no warning</text>
+<text class="muted" x="175" y="108" text-anchor="middle" data-show="2">both must open</text>
+<g class="q-risk" data-show="4">
+<path d="M226 134l14 16m0-16l-14 16"/>
+<text x="175" y="168" text-anchor="middle">refused</text>
+</g>
+<text class="muted" x="180" y="228" text-anchor="middle">two secrets, one session key</text>
+</svg>

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 300" role="img" aria-labelledby="m61-xor-sheet-title m61-xor-sheet-desc">
+<title id="m61-xor-sheet-title">A keystream used twice cancels out</title>
+<desc id="m61-xor-sheet-desc">Five rows, read top to bottom. Row 1: the filled secret key and an outlined public nonce go into AES in counter mode, which makes a filled keystream S. Row 2: plaintext P1 XOR S gives hatched ciphertext C1. Row 3: the same nonce is used again, so P2 XOR the same S gives ciphertext C2. Row 4: C1 XOR C2 gives P1 XOR P2, because S cancels itself out. Row 5: P1 XOR P2, XOR a known P1, gives P2 in the clear. Rows 4 and 5 need no key.</desc>
+<defs>
+<pattern id="m61-xor-sheet-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-secrecy" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="ink">
+<g data-show="1-" data-hl="1">
+<rect class="p-secrecy solid" x="8" y="8" width="24" height="24" rx="3"/>
+<rect class="p-secrecy" x="40" y="8" width="24" height="24" rx="3"/>
+<text class="muted" x="6" y="50">key</text>
+<text class="muted" x="36" y="50">nonce</text>
+<path d="M66 20h18M78 16l6 4-6 4"/>
+<rect x="88" y="6" width="86" height="28" rx="4"/>
+<text x="100" y="25">AES-CTR</text>
+<path d="M176 20h12M182 16l6 4-6 4"/>
+<rect class="p-secrecy solid" x="192" y="8" width="160" height="24" rx="3"/>
+<text class="muted" x="192" y="50">keystream S</text>
+</g>
+<g data-show="2-" data-hl="2">
+<rect x="8" y="64" width="96" height="26" rx="3"/><text x="18" y="82">P1</text>
+<rect class="p-secrecy solid" x="136" y="64" width="96" height="26" rx="3"/>
+<text class="muted" x="136" y="106">S</text>
+<rect class="p-secrecy hatch" x="256" y="64" width="96" height="26" rx="3" fill="url(#m61-xor-sheet-hatch)"/>
+<text class="muted" x="256" y="106">C1</text>
+<circle cx="120" cy="77" r="8"/><path d="M120 71v12M114 77h12"/>
+<text x="238" y="82">=</text>
+</g>
+<g data-show="3-" data-hl="3">
+<rect x="8" y="118" width="96" height="26" rx="3"/><text x="18" y="136">P2</text>
+<rect class="p-secrecy solid" x="136" y="118" width="96" height="26" rx="3"/>
+<text class="muted" x="136" y="160">same S</text>
+<rect class="p-secrecy hatch" x="256" y="118" width="96" height="26" rx="3" fill="url(#m61-xor-sheet-hatch)"/>
+<text class="muted" x="256" y="160">C2</text>
+<circle cx="120" cy="131" r="8"/><path d="M120 125v12M114 131h12"/>
+<text x="238" y="136">=</text>
+</g>
+<g data-show="4-" data-hl="4">
+<rect class="p-secrecy hatch" x="8" y="172" width="96" height="26" rx="3" fill="url(#m61-xor-sheet-hatch)"/>
+<text class="muted" x="8" y="214">C1</text>
+<rect class="p-secrecy hatch" x="136" y="172" width="96" height="26" rx="3" fill="url(#m61-xor-sheet-hatch)"/>
+<text class="muted" x="136" y="214">C2</text>
+<rect x="256" y="172" width="96" height="26" rx="3"/><text x="266" y="190">P1 XOR P2</text>
+<circle cx="120" cy="185" r="8"/><path d="M120 179v12M114 185h12"/>
+<text x="238" y="190">=</text>
+</g>
+<g data-show="5-" data-hl="5">
+<rect x="8" y="226" width="96" height="26" rx="3"/><text x="18" y="244">P1 XOR P2</text>
+<rect x="136" y="226" width="96" height="26" rx="3"/><text x="146" y="244">P1 (known)</text>
+<rect class="accent" x="256" y="226" width="96" height="26" rx="3"/><text class="accent" x="266" y="244">P2</text>
+<circle cx="120" cy="239" r="8"/><path d="M120 233v12M114 239h12"/>
+<text x="238" y="244">=</text>
+</g>
+<text class="muted" x="8" y="294" data-show="5">Rows 4 and 5 need no key at all.</text>
+</g>
+</svg>

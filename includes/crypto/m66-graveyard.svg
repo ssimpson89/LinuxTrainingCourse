@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 252" role="img" aria-labelledby="m66-graveyard-title m66-graveyard-desc">
+<title id="m66-graveyard-title">The retirement graveyard</title>
+<desc id="m66-graveyard-desc">Eight headstones in two rows. Seven have a solid outline and a crack down the middle, meaning broken or too weak: RC4, 3DES, CBC in TLS, RSA key transport, SHA-1 signatures, small Diffie-Hellman groups and DSA. The eighth, Camellia, has a dashed outline and no crack, with the words not broken: it was retired for lack of use, not because of an attack.</desc>
+<text class="muted" x="8" y="16">retired from Rocky 10 policies</text>
+<g class="ink">
+<path d="M6 112V52A39 20 0 0 1 84 52V112Z"/>
+<path d="M96 112V52A39 20 0 0 1 174 52V112Z"/>
+<path d="M186 112V52A39 20 0 0 1 264 52V112Z"/>
+<path d="M276 112V52A39 20 0 0 1 354 52V112Z"/>
+<path d="M6 214V154A39 20 0 0 1 84 154V214Z"/>
+<path d="M96 214V154A39 20 0 0 1 174 154V214Z"/>
+<path d="M186 214V154A39 20 0 0 1 264 154V214Z"/>
+<path d="M2 112h356M2 214h356"/>
+<text x="45" y="84" text-anchor="middle">RC4</text>
+<text x="135" y="84" text-anchor="middle">3DES</text>
+<text x="225" y="84" text-anchor="middle">TLS CBC</text>
+<text x="315" y="84" text-anchor="middle">RSA kex</text>
+<text x="45" y="186" text-anchor="middle">SHA-1 sig</text>
+<text x="135" y="186" text-anchor="middle">small DH</text>
+<text x="225" y="186" text-anchor="middle">DSA</text>
+</g>
+<g class="muted">
+<path d="M45 40l-4 8 6 6-5 8M135 40l-4 8 6 6-5 8M225 40l-4 8 6 6-5 8M315 40l-4 8 6 6-5 8"/>
+<path d="M45 92l-3 6 5 5-4 6M135 92l-3 6 5 5-4 6M225 92l-3 6 5 5-4 6M315 92l-3 6 5 5-4 6"/>
+<path d="M45 142l-4 8 6 6-5 8M135 142l-4 8 6 6-5 8M225 142l-4 8 6 6-5 8"/>
+<path d="M45 194l-3 6 5 5-4 6M135 194l-3 6 5 5-4 6M225 194l-3 6 5 5-4 6"/>
+</g>
+<path class="wire" d="M276 214V154A39 20 0 0 1 354 154V214Z"/>
+<text x="315" y="186" text-anchor="middle">Camellia</text>
+<text class="muted" x="315" y="232" text-anchor="middle">not broken</text>
+<text class="muted" x="8" y="246">crack: broken or too weak</text>
+</svg>

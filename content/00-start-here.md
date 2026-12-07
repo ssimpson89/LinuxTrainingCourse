@@ -99,7 +99,7 @@ Correct. Minor releases (10.0 → 10.1 → 10.2) are delivered as ordinary packa
 
 ## How this course works
 
-The course has 39 modules: a **core track** of 21 modules in five parts, where each part builds on the one before it, plus 18 **Deep Cuts** electives that go further than almost any other Linux course. A separate series of 14 modules, [How Rocky Gets Built](series-how-rocky-gets-built.md) (modules 40 to 53), explains how the distribution you are learning is itself built, signed and shipped, and lets you build a small one of your own.
+The course has 39 modules: a **core track** of 21 modules in five parts, where each part builds on the one before it, plus 18 **Deep Cuts** electives that go further than almost any other Linux course. A separate series of 14 modules, [How Rocky Gets Built](series-how-rocky-gets-built.md) (modules 40 to 53), explains how the distribution you are learning is itself built, signed and shipped, and lets you build a small one of your own. A third series, [Locks, Keys and Proof](series-locks-keys-and-proof.md) (modules 60 to 69), is a deep dive into cryptography on Rocky: hashes, ciphers, key exchange and signatures, TLS and SSH, every algorithm name, and post-quantum crypto.
 
 ```mermaid
 flowchart TB

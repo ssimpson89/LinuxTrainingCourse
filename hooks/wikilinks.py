@@ -11,9 +11,18 @@ shell snippets legitimately contain ``[[ ... ]]`` tests and grep patterns.
 
 ``[[man:systemctl(1)]]`` renders as a man page badge linking to the Rocky
 Linux man page site configured as ``extra.man_site`` in mkdocs.yml.
+
+``[[promise:secrecy]]``, ``[[pq:hndl]]``, ``[[state:hybrid]]`` and
+``[[fence:in]]`` render as chips for the "Locks, Keys and Proof" series
+(modules 60 to 69). The wording of every chip lives in ``CHIPS`` below, so a
+page never spells it. An unknown family value, a chip inside a heading or
+inside an HTML attribute stops the build. See STYLE.md, "Crypto series
+components (modules 60-69)".
 """
 
 import re
+
+from mkdocs.exceptions import PluginError
 
 _WIKILINK = re.compile(r"\[\[([^\[\]]+)\]\]")
 # Fenced code blocks (``` / ~~~) and inline code spans, kept verbatim.
@@ -22,6 +31,30 @@ _PROTECTED = re.compile(
 )
 
 _MAN = re.compile(r"^man:\s*([\w.+:-]+)\((\w+)\)$")
+_CHIP = re.compile(r"^(promise|pq|state|fence|rh):([a-z-]+)$")
+
+CHIPS = {
+    "promise": {
+        "secrecy": "Secrecy",
+        "integrity": "Integrity",
+        "authenticity": "Authenticity",
+        "agreement": "Agreement",
+    },
+    "pq": {
+        "hndl": "Harvest now, decrypt later",
+        "forgery": "Future forgery",
+        "neither": "No quantum exposure",
+    },
+    "state": {
+        "hybrid": "Hybrid on",
+        "classical": "Still classical",
+        "pending": "In progress",
+    },
+    "fence": {
+        "in": "Follows crypto-policies",
+        "out": "Ignores crypto-policies",
+    },
+}
 
 _slugs = set()
 _man_site = "https://rockyman.org/"
@@ -45,7 +78,39 @@ def on_files(files, config, **kwargs):
     return files
 
 
-def _replace(match: re.Match) -> str:
+def _chip(family: str, value: str, page: str) -> str:
+    if family not in CHIPS:
+        raise PluginError(
+            f"{page}: [[{family}:{value}]] is not a chip in this course. "
+            f"Use one of: {', '.join(sorted(CHIPS))}."
+        )
+    word = CHIPS[family].get(value)
+    if word is None:
+        raise PluginError(
+            f"{page}: unknown chip [[{family}:{value}]]. "
+            f"Known {family} values: {', '.join(CHIPS[family])}."
+        )
+    return (
+        f'<span class="chip" data-chip="{family}-{value}">'
+        f'<span class="chip__icon" aria-hidden="true"></span>{word}</span>'
+    )
+
+
+def _check_chip_place(text: str, start: int, page: str, chip: str) -> None:
+    line_start = text.rfind("\n", 0, start) + 1
+    before = text[line_start:start]
+    if re.match(r"^[ \t]*#{1,6}[ \t]", before):
+        raise PluginError(f"{page}: chip {chip} is inside a heading. Put it on the first line under the heading.")
+    tag_open = before.rfind("<")
+    if tag_open != -1 and before.rfind(">") < tag_open:
+        raise PluginError(f"{page}: chip {chip} is inside an HTML tag or attribute. Put it in the text instead.")
+
+
+def _replace(match: re.Match, page: str = "", text: str = "") -> str:
+    chip = _CHIP.match(match.group(1).strip())
+    if chip:
+        _check_chip_place(text, match.start(), page, match.group(0))
+        return _chip(chip.group(1), chip.group(2), page)
     man = _MAN.match(match.group(1).strip())
     if man:
         name, section = man.groups()
@@ -61,7 +126,8 @@ def _replace(match: re.Match) -> str:
     return text
 
 
-def on_page_markdown(markdown, **kwargs):
+def on_page_markdown(markdown, page=None, **kwargs):
+    src = page.file.src_path if page is not None else "page"
     # _PROTECTED has two capture groups, so re.split yields repeating triples
     # of (plain text, protected chunk, fence marker). Rewrite only the plain
     # segments; emit protected chunks verbatim and drop the fence markers.
@@ -70,7 +136,7 @@ def on_page_markdown(markdown, **kwargs):
         if part is None:
             continue
         if i % 3 == 0:
-            out.append(_WIKILINK.sub(_replace, part))
+            out.append(_WIKILINK.sub(lambda m: _replace(m, src, part), part))
         elif i % 3 == 1:
             out.append(part)
     return "".join(out)

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 322" role="img" aria-labelledby="m66-five-slots-title m66-five-slots-desc">
+<title id="m66-five-slots-title">Five slots in every connection, one rail under them</title>
+<desc id="m66-five-slots-desc">A frame labelled one connection, with the client on the left and the server on the right. Inside are five slots, stacked top to bottom. Slot 1, key exchange, holds X25519MLKEM768 with two small padlocks for hybrid. Slot 2, signature, holds ECDSA or RSA-PSS. Slot 3, bulk cipher, holds AES-256-GCM next to a hatched box for ciphertext. Slot 4, MAC or AEAD, holds the GCM tag. Slot 5, hash, holds SHA-384. Under the frame runs a rail labelled policy: allowed answers per slot, plus minimum sizes and versions.</desc>
+<defs>
+<pattern id="m66-five-slots-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<line class="p-secrecy" x1="0" y1="0" x2="0" y2="6"/>
+</pattern>
+</defs>
+<g class="muted">
+<text x="8" y="16">client</text>
+<text x="180" y="16" text-anchor="middle">one connection</text>
+<text x="352" y="16" text-anchor="end">server</text>
+</g>
+<rect class="ink" x="4" y="24" width="352" height="240" rx="8"/>
+<g class="p-agreement" data-show="1-" data-hl="1">
+<rect x="14" y="34" width="332" height="38" rx="5"/>
+<text x="24" y="58">1 Key exchange</text>
+<text x="160" y="58">X25519MLKEM768</text>
+<rect x="306" y="50" width="12" height="10" rx="2"/>
+<path d="M309 50v-4a3 3 0 0 1 6 0v4"/>
+<rect x="324" y="50" width="12" height="10" rx="2"/>
+<path d="M327 50v-4a3 3 0 0 1 6 0v4"/>
+</g>
+<g class="p-authenticity" data-show="2-" data-hl="2">
+<rect x="14" y="80" width="332" height="38" rx="5"/>
+<text x="24" y="104">2 Signature</text>
+<text x="160" y="104">ECDSA or RSA-PSS</text>
+</g>
+<g class="p-secrecy" data-show="3-" data-hl="3">
+<rect x="14" y="126" width="332" height="38" rx="5"/>
+<text x="24" y="150">3 Bulk cipher</text>
+<text x="160" y="150">AES-256-GCM</text>
+<rect class="hatch" x="306" y="136" width="30" height="18" rx="2" fill="url(#m66-five-slots-hatch)"/>
+</g>
+<g class="p-integrity" data-show="4-" data-hl="4">
+<rect x="14" y="172" width="332" height="38" rx="5"/>
+<text x="24" y="196">4 MAC or AEAD</text>
+<text x="160" y="196">GCM tag</text>
+</g>
+<g class="p-integrity" data-show="5-" data-hl="5">
+<rect x="14" y="218" width="332" height="38" rx="5"/>
+<text x="24" y="242">5 Hash</text>
+<text x="160" y="242">SHA-384</text>
+</g>
+<g class="accent" data-show="6-" data-hl="6">
+<path d="M60 264v12M180 264v12M300 264v12"/>
+<rect x="4" y="276" width="352" height="42" rx="6"/>
+<text x="16" y="294">policy: allowed answers per slot,</text>
+<text x="16" y="311">plus minimum sizes and versions</text>
+</g>
+</svg>

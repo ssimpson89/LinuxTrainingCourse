@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 262" role="img" aria-labelledby="m69-three-bins-title m69-three-bins-desc">
+<title id="m69-three-bins-title">Three bins for every lock in the house</title>
+<desc id="m69-three-bins-desc">Three bins side by side. The first, harvest now decrypt later, has a red ring and the words Shor breaks. It holds TLS key exchange and SSH key exchange inside a double border marked hybrid on, then IPsec key exchange, WireGuard and Kerberos PKINIT, still classical. The second, future forgery, also says Shor breaks. It holds packages, the boot chain, IMA, DNSSEC, certificates and keyrings inside a dashed border marked in progress. The third, no quantum exposure, has a tick and the word holds. It holds disk encryption, password hashes, Kerberos tickets and the random generator.</desc>
+<g class="ink">
+<rect x="4" y="4" width="112" height="252" rx="5"/>
+<rect x="124" y="4" width="112" height="252" rx="5"/>
+<rect x="244" y="4" width="112" height="252" rx="5"/>
+<text x="60" y="24" text-anchor="middle">Harvest now,</text>
+<text x="60" y="40" text-anchor="middle">decrypt later</text>
+<text x="180" y="24" text-anchor="middle">Future</text>
+<text x="180" y="40" text-anchor="middle">forgery</text>
+<text x="300" y="24" text-anchor="middle">No quantum</text>
+<text x="300" y="40" text-anchor="middle">exposure</text>
+</g>
+<g class="q-risk">
+<circle cx="20" cy="61" r="7"/>
+<text x="32" y="66">Shor breaks</text>
+<circle cx="140" cy="61" r="7"/>
+<text x="152" y="66">Shor breaks</text>
+</g>
+<g class="q-ok">
+<path d="M254 61l5 5 9-10"/>
+<text x="274" y="66">holds</text>
+<rect x="250" y="88" width="100" height="88" rx="3"/>
+</g>
+<g class="q-ok">
+<rect x="10" y="88" width="100" height="48" rx="3"/>
+<rect x="13" y="91" width="94" height="42" rx="2"/>
+<text x="60" y="152" text-anchor="middle">hybrid on</text>
+</g>
+<g class="ink">
+<text x="60" y="108" text-anchor="middle">TLS kex</text>
+<text x="60" y="126" text-anchor="middle">SSH kex</text>
+<text x="60" y="180" text-anchor="middle">IPsec kex</text>
+<text x="60" y="200" text-anchor="middle">WireGuard</text>
+<text x="60" y="220" text-anchor="middle">PKINIT</text>
+<text x="180" y="108" text-anchor="middle">Packages</text>
+<text x="180" y="128" text-anchor="middle">Boot chain</text>
+<text x="180" y="148" text-anchor="middle">IMA</text>
+<text x="180" y="168" text-anchor="middle">DNSSEC</text>
+<text x="180" y="188" text-anchor="middle">Certificates</text>
+<text x="180" y="208" text-anchor="middle">Keyrings</text>
+<text x="300" y="108" text-anchor="middle">Disk (AES)</text>
+<text x="300" y="128" text-anchor="middle">Passwords</text>
+<text x="300" y="148" text-anchor="middle">Tickets</text>
+<text x="300" y="168" text-anchor="middle">RNG</text>
+</g>
+<g class="muted">
+<rect class="wire" x="130" y="90" width="100" height="126" rx="3"/>
+<text x="180" y="236" text-anchor="middle">in progress</text>
+<text x="60" y="240" text-anchor="middle">still classical</text>
+</g>
+</svg>

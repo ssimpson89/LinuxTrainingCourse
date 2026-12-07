@@ -7,8 +7,9 @@ description: Turn a default Rocky Linux install into a hardened server, layer by
 
 <ul class="module-meta">
   <li>⏱ ~3 hours</li>
-  <li>5 labs</li>
+  <li>6 labs</li>
   <li>Builds on: 03 · Users, Groups and sudo, 12 · Firewalls with firewalld, 16 · SELinux</li>
+  <li>Verified: Rocky 10.3 policy files and TLS handshakes, 2026-12-06 (crypto policy section)</li>
 </ul>
 
 A new server goes on the internet at 10:00. By 10:05 its SSH port is being hammered by password-guessing bots, and by next week a critical OpenSSL advisory will be published. Security is not one setting you switch on; it is a set of small, boring, verifiable habits stacked on top of each other. In this module you will build that stack on Rocky Linux 10 and, just as important, learn how to *prove* each layer is doing its job.
@@ -20,7 +21,7 @@ A new server goes on the internet at 10:00. By 10:05 its SSH port is being hamme
     - Find and apply security updates by advisory (`RLSA`) and severity, and automate them.
     - Harden SSH with keys and drop-in config, and verify the effective settings.
     - Keep sudo tidy, and lock out password guessers with faillock or fail2ban.
-    - Read and change the system-wide crypto policy, including Rocky 10's post-quantum defaults.
+    - Read and change the system-wide crypto policy, prove that SSH and TLS prefer post-quantum hybrid key exchange on Rocky 10.3, and know which policy switches lock you out.
     - Record security-relevant events with auditd and detect file tampering with AIDE.
     - Scan a system against a CIS or STIG profile with OpenSCAP, and know when fapolicyd and USBGuard help.
 
@@ -141,11 +142,13 @@ flowchart TB
 | **control** | One lock: a setting or tool that blocks, limits or records something |
 | **defense in depth** | Stacking independent controls so one failing doesn't expose everything |
 | **attack surface** | Everything an attacker can reach: open ports, installed software, accounts |
-| **CVE** | A public, numbered vulnerability, like `CVE-2026-12345` |
+| **CVE** | A public, numbered vulnerability: `CVE-`, a year and a number |
 | **RLSA** | A Rocky Linux Security Advisory: an update that fixes one or more CVEs |
 | **drop-in** | A small config file in a `.d/` directory that adds to or overrides the main config |
 | **effective configuration** | What a program actually uses after merging all its files. The thing to prove |
 | **crypto policy** | One system-wide setting that decides which encryption algorithms every library allows |
+| **subpolicy** | A small add-on to a crypto policy, written after a colon: `DEFAULT:NO-HMAC-SHA1` |
+| **hybrid key exchange** | Classical key agreement and post-quantum ML-KEM run together. The session key stays safe if either one holds |
 | **auid** | The audit UID: who originally logged in, even after `sudo` |
 | **baseline** | A saved snapshot of "how it looked when it was good", used by AIDE |
 | **profile** / **benchmark** | A published list of required settings (CIS, STIG) that OpenSCAP checks |
@@ -177,7 +180,7 @@ httpd.service
 
 ```console
 $ ls /etc/ssh/sshd_config.d/
-01-permitrootlogin.conf  50-redhat.conf  90-hardening.conf
+01-permitrootlogin.conf  40-redhat-crypto-policies.conf  50-redhat.conf  90-hardening.conf
 $ sudo sshd -T | grep '^permitrootlogin '
 permitrootlogin yes
 ```
@@ -185,17 +188,17 @@ permitrootlogin yes
 ??? success "Answer B"
     **No.** Drop-ins are read in alphabetical order and, for most options, the first value wins. `01-permitrootlogin.conf` sorts first and says `yes`. Rename yours to sort earlier (`00-` or `10-`, and remove the old file), reload, and run `sshd -T` again. See "SSH hardening".
 
-**Case C.** You're on Rocky 10.1 with the `DEFAULT` crypto policy and want to know whether SSH prefers post-quantum key exchange.
+**Case C.** You're on Rocky 10.3 with the `DEFAULT` crypto policy and want to know whether SSH uses post-quantum key exchange. A colleague shows you this:
 
 ```console
 $ update-crypto-policies --show
 DEFAULT
-$ ssh -G localhost | grep '^kexalgorithms'
-kexalgorithms mlkem768x25519-sha256,curve25519-sha256,curve25519-sha256@libssh.org,…
+$ grep '^KexAlgorithms' /etc/crypto-policies/back-ends/openssh.config | cut -d, -f1-4
+KexAlgorithms mlkem768x25519-sha256,mlkem768nistp256-sha256,mlkem1024nistp384-sha384,curve25519-sha256
 ```
 
 ??? success "Answer C"
-    **Yes.** The policy is `DEFAULT`, and the first key exchange offered is the hybrid post-quantum `mlkem768x25519-sha256`. Nothing is overriding the policy. See "System-wide crypto policies".
+    **Not proven yet.** The policy is `DEFAULT`, and the rulebook's SSH file lists the hybrid post-quantum `mlkem768x25519-sha256` first. But that file is the config, not the proof. A user's `~/.ssh/config` or an early sshd drop-in can override it, and an old server silently falls back to `curve25519-sha256`. The proof is the connection itself: `ssh -v HOST true 2>&1 | grep 'kex: algorithm'` must name `mlkem768x25519-sha256`. See "Post-quantum key exchange on Rocky 10".
 
 Notice the pattern. When a proof disagrees with what you set, the cause is almost always one of three things: **another file wins** (drop-in order), **old code is still running** (restart or reboot), or **another tool set it** (tuned, a compliance remediation, a second timer). Look for those before assuming the setting itself is broken.
 
@@ -241,7 +244,7 @@ $ sudo dnf remove telnet-server       # example: anything you do not need
 
 Most real-world compromises use **known** vulnerabilities for which a fix already exists. Patching quickly is the single most effective control on this page.
 
-When Red Hat fixes a security issue in RHEL, Rocky rebuilds the package and publishes a **Rocky Linux Security Advisory** with an ID like `RLSA-2026:1234`. Each advisory has a **severity** (Critical, Important, Moderate, Low) and lists the **CVEs** it fixes. (A **CVE** is a public, numbered vulnerability, such as `CVE-2026-12345`.) DNF downloads this metadata along with the repositories, so you can ask questions about it:
+When Rocky ships a security fix, the Rocky project publishes a **Rocky Linux Security Advisory** with an ID like `RLSA-2026:1234`, and lists it on the [Rocky Linux errata site](https://errata.rockylinux.org/). Each advisory has a **severity** (Critical, Important, Moderate, Low) and lists the **CVEs** it fixes. (A **CVE** is a public, numbered vulnerability: `CVE-`, the year and a number.) DNF downloads this metadata along with the repositories, so you can ask questions about it. The advisory IDs, CVE numbers and versions below are illustrative; yours will differ.
 
 ```console
 $ dnf updateinfo summary
@@ -252,10 +255,10 @@ Updates Information Summary: available
     3 Bugfix notice(s)
     1 Enhancement notice(s)
 $ dnf updateinfo list --security
-RLSA-2026:1234 Important/Sec.  openssl-libs-1:3.5.1-4.el10_1.x86_64
-RLSA-2026:1234 Important/Sec.  openssl-1:3.5.1-4.el10_1.x86_64
-RLSA-2026:1251 Important/Sec.  kernel-6.12.0-124.21.1.el10_1.x86_64
-RLSA-2026:1260 Moderate/Sec.   libxml2-2.12.5-9.el10_1.x86_64
+RLSA-2026:1234 Important/Sec.  openssl-libs-1:3.5.9-2.el10_3.x86_64
+RLSA-2026:1234 Important/Sec.  openssl-1:3.5.9-2.el10_3.x86_64
+RLSA-2026:1251 Important/Sec.  kernel-6.12.0-211.8.1.el10_3.x86_64
+RLSA-2026:1260 Moderate/Sec.   libxml2-2.12.5-9.el10_3.x86_64
 …
 $ dnf updateinfo info RLSA-2026:1234
 ===============================================================================
@@ -264,8 +267,8 @@ $ dnf updateinfo info RLSA-2026:1234
   Update ID: RLSA-2026:1234
        Type: security
     Updated: 2026-10-12 10:14:33
-       CVEs: CVE-2026-12345
-           : CVE-2026-12346
+       CVEs: CVE-2026-NNNNN
+           : CVE-2026-MMMMM
 Description: …
    Severity: Important
 ```
@@ -287,7 +290,7 @@ Core libraries or services have been updated since boot-up:
   * kernel-core
 
 Reboot is required to fully utilize these updates.
-More information: https://access.redhat.com/solutions/27943
+…
 $ sudo dnf needs-restarting -s
 sshd.service
 httpd.service
@@ -320,12 +323,12 @@ apply_updates = no
 
 ```ini title="/etc/dnf/automatic.conf (changed lines)"
 [commands]
-upgrade_type = security   # (1)!
-apply_updates = yes       # (2)!
+upgrade_type = security
+apply_updates = yes
 ```
 
-1. Only install updates that fix security advisories.
-2. Install them, not just download them.
+- `upgrade_type = security` installs only updates that fix security advisories.
+- `apply_updates = yes` installs them, not just downloads them.
 
 ```console
 $ sudo systemctl enable --now dnf-automatic.timer
@@ -361,7 +364,7 @@ sequenceDiagram
     S->>C: Welcome, alice
 ```
 
-Use the **Ed25519** algorithm: short keys, fast, and strong. Protect the private key with a passphrase (and an agent, so you type it once).
+Use the **Ed25519** algorithm: short keys, fast, and strong (on a FIPS-mode host use ECDSA P-256 instead; see below). Protect the private key with a passphrase (and an agent, so you type it once).
 
 ```console
 $ ssh-keygen -t ed25519 -C "alice@laptop"
@@ -383,23 +386,31 @@ The main config is `/etc/ssh/sshd_config`, but on Rocky you should not edit it. 
 1. Drop-ins are read in **alphabetical order**.
 2. For most options, sshd uses the **first** value it reads and ignores later ones.
 
-So a file whose name sorts first wins. Rocky ships `50-redhat.conf` with its defaults; name your file with a lower number, like `10-hardening.conf`, so your settings take priority.
+So a file whose name sorts first wins. Rocky 10 ships two files there:
+
+- `40-redhat-crypto-policies.conf` holds one `Include` line that pulls in the crypto policy's SSH settings (`Ciphers`, `MACs`, `KexAlgorithms` and the other algorithm lists).
+- `50-redhat.conf` holds the other defaults, such as `UsePAM yes` and `X11Forwarding yes`.
+
+Name your file with a low number, like `10-hardening.conf`, so your settings take priority over both. sshd_config files do not allow a comment at the end of a line, so the explanations sit under the block.
 
 ```ini title="/etc/ssh/sshd_config.d/10-hardening.conf"
-PermitRootLogin no                 # (1)!
-PasswordAuthentication no          # (2)!
+PermitRootLogin no
+PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitEmptyPasswords no
-MaxAuthTries 3                     # (3)!
+MaxAuthTries 3
 LoginGraceTime 30
-AllowGroups wheel sshusers         # (4)!
+AllowGroups wheel sshusers
 X11Forwarding no
 ```
 
-1. No direct root logins at all. Admins log in as themselves and use `sudo`, so every action is tied to a person.
-2. Only keys. Bots guessing passwords now have nothing to guess.
-3. Disconnect after three failed attempts per connection.
-4. Only members of these groups may log in over SSH. Make sure your own account is in one of them first.
+- `PermitRootLogin no`: no direct root logins at all. Admins log in as themselves and use `sudo`, so every action is tied to a person.
+- `PasswordAuthentication no` and `KbdInteractiveAuthentication no`: only keys. Bots guessing passwords now have nothing to guess.
+- `MaxAuthTries 3`: disconnect after three failed attempts per connection.
+- `AllowGroups wheel sshusers`: only members of these groups may log in over SSH. Make sure your own account is in one of them first.
+
+!!! warning "Crypto keywords need a name that sorts before 40"
+    For non-crypto options like the ones above, any name before `50-` works, and `10-` is the safe habit. Crypto keywords are different on Rocky 10. A `Ciphers`, `MACs` or `KexAlgorithms` line must sit in a file that sorts **before** `40-redhat-crypto-policies.conf`, for example `10-` or `39-`. In a `50-` or `60-` file it is silently ignored, because the policy include set the value first. On Rocky 9 the include sat inside `50-redhat.conf`, so old advice that says "anything below 50" is wrong for crypto keywords on Rocky 10. Better still, change SSH algorithms with a subpolicy (see "System-wide crypto policies"), so sshd, the ssh client and libssh all follow it. [Module 65](65-ssh-under-the-hood.md#the-server-drop-ins-in-name-order) walks through the order with a decision tree.
 
 Always validate before reloading, then check the **effective** configuration:
 
@@ -424,7 +435,7 @@ maxauthtries 3
     allowtcpforwarding no
     ```
 
-    Rocky 10 ships OpenSSH 9.9, where the server is split in two. The listening `sshd` daemon only accepts connections, and each connection is handled by a separate **`sshd-session`** program. You will see it in `ps` and, importantly, in the journal: login and failure messages are now tagged `sshd-session[PID]` rather than `sshd[PID]`. Scripts, log alerts and fail2ban filters that match only `sshd` miss them. `journalctl -u sshd` still finds everything, because the unit is the same.
+    Since OpenSSH 9.8 the server is split in two; Rocky 10 ships 9.9. The listening `sshd` daemon only accepts connections, and each connection is handled by a separate **`sshd-session`** program. You will see it in `ps` and, importantly, in the journal: login and failure messages are now tagged `sshd-session[PID]` rather than `sshd[PID]`. Scripts, log alerts and fail2ban filters that match only `sshd` miss them. `journalctl -u sshd` still finds everything, because the unit is the same.
 
 !!! danger "Do not lock yourself out"
     Before disabling passwords, confirm key login works in a **new** terminal while your current session stays open. A reload does not drop existing sessions, so the old one is your safety net. On a remote server, know how to reach the console (hypervisor, cloud serial console, BMC) before you start.
@@ -542,58 +553,152 @@ If SSH allows keys only, password guessing against SSH simply fails, and fail2ba
 
 ## System-wide crypto policies
 
-Dozens of programs do cryptography: OpenSSH, OpenSSL (used by `curl`, `httpd`, Python), GnuTLS, NSS, Kerberos, Java. Configuring allowed algorithms in each one separately would be error-prone. Rocky solves this with **system-wide cryptographic policies**: you pick one policy level, and `update-crypto-policies` writes a matching config file for every library into `/etc/crypto-policies/back-ends/`.
+Dozens of programs do cryptography: OpenSSH, OpenSSL (used by `curl`, `httpd`, Python), GnuTLS, NSS, Kerberos, Java, RPM. Configuring allowed algorithms in each one separately would be error-prone. Rocky solves this with **system-wide cryptographic policies**: you pick one policy, and `update-crypto-policies` writes a matching config file for every library into `/etc/crypto-policies/back-ends/` (on Rocky 10.3, thirteen of them, from `bind.config` to `sequoia.config`). For hardening, the policy is a lock like any other: you read it, change it the supported way, and prove what it did.
 
 ```console
 $ update-crypto-policies --show
 DEFAULT
-$ ls /etc/crypto-policies/back-ends/
-bind.config  gnutls.config  java.config  krb5.config  libreswan.config  libssh.config  nss.config  openssh.config  opensshserver.config  opensslcnf.config  …
+$ update-crypto-policies --check
+The configured policy matches the generated policy
 ```
 
-The policy levels are:
+`--check` is the proof that nobody hand-edited a back-end file. It says nothing about running programs; more on that below.
 
-| Policy | Use it when |
-|---|---|
-| `DEFAULT` | Almost always. Secure settings that still talk to the modern world. |
-| `LEGACY` | You must talk to very old systems. Re-allows TLS RSA key exchange, plain DHE and SHA-1 signatures outside TLS (OpenSSL on Rocky 10 rejects SHA-1 in TLS even here; still TLS 1.2 minimum); use only temporarily. |
-| `FUTURE` | You want stronger, forward-looking settings and can accept that many peers will fail. It requires 3072-bit RSA keys, which rejects most public certificates. From Rocky 10.2 it also allows **only** hybrid post-quantum (ML-KEM) key exchange, which in practice means TLS 1.3 with a PQ-capable peer; most of the internet does not offer that yet. Lab and isolated networks only. |
-| `FIPS` | Required by regulation, together with a FIPS-mode installation (see below). |
+<!-- ev: docker run rockylinux/rockylinux:10.3 (update-crypto-policies --show, ls back-ends, --check, --set FUTURE/FIPS/DEFAULT:NO-SHA1/DEFAULT:NO-HMAC-SHA1, grep of back-ends) and captures/be per policy | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
+!!! evidence "Observed: every policy line and file list in this section"
+    **Seen on:** the official Rocky Linux 10.3 container image, x86_64, `crypto-policies` 20260811 and OpenSSL 3.5.9, 2026-12-06. We set each policy with `update-crypto-policies --set` and read the generated files. The FIPS lines were captured with the FIPS policy set, not in FIPS mode; the FIPS-mode facts below were observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07. A container has no sshd, so `sshd -T` and `ssh -v` lines are described, not shown.
 
-You can also add **subpolicies** to adjust one aspect, written with a colon: `DEFAULT:AD-SUPPORT` (Kerberos encryption types Active Directory needs) or, from Rocky 10.1, `DEFAULT:NO-PQ`. The available modules are in `/usr/share/crypto-policies/policies/modules/`, and the list differs between releases: Rocky 9's `SHA1` and `NO-SHA1` modules don't exist on Rocky 10.0 or 10.1. [Module 33](33-tls-and-crypto-policies.md#subpolicies-and-custom-modules) lists and explains each one. Prefer a narrow subpolicy over switching the whole machine to `LEGACY`.
+    **Check it yourself:** `rpm -q crypto-policies; ls /usr/share/crypto-policies/policies/modules/`
+
+The policy levels on Rocky 10.3 are:
+
+| Policy | Use it when | What it does on Rocky 10.3 |
+|---|---|---|
+| `DEFAULT` | Almost always | TLS 1.2 and 1.3, RSA and DH at least 2048 bits, no TLS RSA key exchange. Prefers hybrid post-quantum key exchange in TLS and SSH and falls back to classical with any peer that lacks it. |
+| `LEGACY` | You must talk to very old systems, temporarily | Re-allows TLS RSA key exchange, CBC ciphers, SHA-1 key exchange in SSH, and SHA-1 hashing. SHA-1 signatures stay off in TLS and SSH (only DNSSEC allows them). RSA and DH still at least 2048 bits, TLS 1.2 minimum. Hybrids still preferred. |
+| `FUTURE` | Lab and closed networks where every peer is Rocky 10.2 or later | RSA at least 3072 bits, TLS 1.3 only, and **only** the three hybrid groups and the three hybrid SSH key exchanges. Every classical-only peer is refused. A lockout, not a stricter DEFAULT. |
+| `FIPS` | Regulation requires FIPS 140, together with a FIPS-mode installation | Only FIPS-approved algorithms. Prefers the NIST-curve hybrids (`SecP256r1MLKEM768`, `mlkem768nistp256-sha256`), drops plain X25519 and ChaCha20. Setting it alone is not FIPS compliance. |
+
+### Subpolicies: narrow switches instead of LEGACY
+
+A **subpolicy** adjusts one aspect of a policy. You add it with a colon, and you can stack several: `DEFAULT:AD-SUPPORT`, `DEFAULT:NO-HMAC-SHA1`. Rocky 10.3 ships eight:
 
 ```console
-$ sudo update-crypto-policies --set FUTURE
-Setting system policy to FUTURE
+$ ls /usr/share/crypto-policies/policies/modules/
+AD-SUPPORT-LEGACY.pmod  ECDHE-ONLY.pmod      NO-HMAC-SHA1.pmod  OSPP.pmod
+AD-SUPPORT.pmod         NO-ENFORCE-EMS.pmod  NO-PQ.pmod         TEST-PQ.pmod
+```
+
+The list changes between minor releases, so check the directory instead of trusting a guide. Two changes matter for hardening on 10.3:
+
+- **`NO-HMAC-SHA1` is new in Rocky 10.3.** Its whole rule is `mac = -HMAC-SHA1`. It removes `hmac-sha1` and `hmac-sha1-etm@openssh.com` from SSH, which `DEFAULT` still allows, and it reaches every library, Kerberos and IPsec included. That is what a scanner that flags "SSH HMAC-SHA1" wants.
+- **There is no `NO-SHA1` on Rocky 10.3.** Hardening scripts written for Rocky 9 often set `DEFAULT:NO-SHA1`. On 10.3 the tool refuses it, leaves the policy unchanged and exits with status 1. The package changelog shows `NO-SHA1` was briefly revived in May 2026 and dropped again in July 2026 ("not doing much"), so a 10.2 machine may or may not have it. Rocky 9's `SHA1` module does not exist on Rocky 10 at all.
+
+```console
+$ sudo update-crypto-policies --set DEFAULT:NO-SHA1
+Unknown policy `NO-SHA1`: file `NO-SHA1.pmod` not found in (., policies/modules, /etc/crypto-policies/policies/modules, /usr/share/crypto-policies/policies/modules)
+$ sudo update-crypto-policies --set DEFAULT:NO-HMAC-SHA1
+Setting system policy to DEFAULT:NO-HMAC-SHA1
 Note: System-wide crypto policies are applied on application start-up.
 It is recommended to restart the system for the change of policies
 to fully take place.
-$ sudo update-crypto-policies --set DEFAULT
+$ grep -c hmac-sha1 /etc/crypto-policies/back-ends/opensshserver.config
+0
 ```
 
-Note the message: running programs keep the old settings until restarted. Switch back to `DEFAULT` right away on a lab VM: under `FUTURE` on Rocky 10.2 and later, even `dnf` may fail to reach mirrors that do not offer post-quantum key exchange (and on any release, servers with 2048-bit RSA certificates fail).
+On a host joined to Active Directory, `NO-HMAC-SHA1` also removes the two `-sha1-96` Kerberos encryption types AD needs. Put `AD-SUPPORT` **after** it, `DEFAULT:NO-HMAC-SHA1:AD-SUPPORT`, because the module listed last wins. [Module 66](66-the-algorithm-catalog.md#subpolicies-the-small-switches) describes every module and its sharp edges, and [module 33](33-tls-and-crypto-policies.md#subpolicies-and-custom-modules) has the grammar for writing your own. Prefer a narrow subpolicy over switching the whole machine to `LEGACY`.
+
+### Changing the policy, and who notices
+
+Note the message `--set` printed above: each program reads the policy when it starts. `--set` restarts sshd, BIND and Libreswan for you if they are running (the script is `/usr/share/crypto-policies/reload-cmds.sh`). Everything else keeps its old lists until you restart it: httpd, nginx, Postfix, Java services. New client commands such as `curl` or `ssh` pick up the change at once. A reboot is the simplest way to be sure every daemon did.
+
+Switch back to `DEFAULT` right away on a lab VM. Under `FUTURE`, even `dnf` fails. Rocky's mirrors speak the hybrid, but their certificate has a 2048-bit RSA key, and FUTURE requires at least 3072 bits. The error says `EE certificate key too weak` and never mentions the policy. [Module 68](68-post-quantum-on-rocky.md#future-a-lockout-not-a-stricter-default) shows that failure captured.
 
 ??? question "Under the hood: what a policy really is"
-    A policy is a small text file of algorithm lists (`/usr/share/crypto-policies/policies/DEFAULT.pol`) plus optional subpolicy modules (`.pmod`). `update-crypto-policies` compiles them into one config snippet per library, in that library's own syntax, under `/etc/crypto-policies/back-ends/`. Each library is patched to read its snippet. For example, OpenSSH's `/etc/ssh/ssh_config.d/50-redhat.conf` includes `/etc/crypto-policies/back-ends/openssh.config`.
+    A policy is a small text file of algorithm lists (`/usr/share/crypto-policies/policies/DEFAULT.pol`) plus optional subpolicy modules (`.pmod`). `update-crypto-policies` compiles them into one config snippet per library, in that library's own syntax, under `/etc/crypto-policies/back-ends/`. Each library is set up to read its snippet. For SSH the wiring is two include lines:
+
+    - **Server:** `/etc/ssh/sshd_config.d/40-redhat-crypto-policies.conf` includes `/etc/crypto-policies/back-ends/opensshserver.config`. Because sshd keeps the first value, only a drop-in that sorts before `40-` can override it.
+    - **Client:** `/etc/ssh/ssh_config.d/50-redhat.conf` includes `/etc/crypto-policies/back-ends/openssh.config` inside a `Match final all` block, which is read last. So `~/.ssh/config` and `ssh -o` override the policy for the client.
 
     That design gives you two escape hatches that are much better than `LEGACY`:
 
-    - A **custom subpolicy**: write `/etc/crypto-policies/policies/modules/MYCOMPANY.pmod` (for example `cipher@SSH = -AES-128-CBC`) and apply `DEFAULT:MYCOMPANY`.
-    - A **per-application override**: an application config that sets its own algorithms explicitly wins over the back-end file. Use it sparingly, because it silently stops following future policy updates.
+    - A **custom subpolicy**: write `/etc/crypto-policies/policies/modules/SSH-NO-CHACHA.pmod` containing `cipher@SSH = -CHACHA20-POLY1305` and apply `DEFAULT:SSH-NO-CHACHA`. The `@SSH` scope changes sshd, ssh and libssh and leaves TLS alone. [Module 65](65-ssh-under-the-hood.md#the-clean-way-a-subpolicy-scoped-to-ssh) shows the captured result.
+    - A **per-application override**: an application config that sets its own algorithms explicitly wins over the back-end file. Use it sparingly, because it silently stops following future policy updates, including the next post-quantum change.
 
-    `update-crypto-policies --check` tells you whether the generated back-ends still match the configured policy (someone may have hand-edited them).
+    Never edit the files in `back-ends/` by hand: the next `--set` overwrites them, and `update-crypto-policies --check` reports the mismatch.
 
-!!! version "Rocky 10: post-quantum cryptography and FIPS"
-    Large future quantum computers could break today's key exchange algorithms, and an attacker can record traffic now to decrypt it later. **Post-quantum cryptography** (PQC) uses new algorithms, such as **ML-KEM** for key exchange, that resist this. In Rocky 10.0 (OpenSSL 3.2) PQC was a technology preview you had to switch on yourself (the `crypto-policies-pq-preview` package and the `TEST-PQ` subpolicy); `DEFAULT` used classic X25519. In **Rocky 10.1 and later (OpenSSL 3.5), every predefined policy, including `DEFAULT`, enables and prefers hybrid ML-KEM key exchange** for TLS and SSH where both sides support it, falling back to classic key exchange otherwise. If an old peer or middlebox chokes on it, the `NO-PQ` subpolicy (new in 10.1) turns it off: `DEFAULT:NO-PQ`. [Module 33](33-tls-and-crypto-policies.md#post-quantum-tls-on-rocky-10) goes deeper. You can see the preference in the SSH client's effective settings:
+### Post-quantum key exchange on Rocky 10
 
-    ```console
-    $ ssh -G localhost | grep '^kexalgorithms'
-    kexalgorithms mlkem768x25519-sha256,curve25519-sha256,curve25519-sha256@libssh.org,…
-    ```
+A large future quantum computer could break today's public-key algorithms. An attacker can record encrypted traffic now and decrypt it on that day: **harvest now, decrypt later**. That makes key exchange the urgent part. **ML-KEM** (NIST FIPS 203) is a post-quantum key exchange. Rocky deploys it as a **hybrid**: classical X25519 (or a NIST curve) and ML-KEM-768 run together, so an attacker must break both. In TLS the hybrid is called `X25519MLKEM768`; in SSH it is `mlkem768x25519-sha256`.
 
-    The first entry is the hybrid post-quantum exchange, offered first. (`ssh -Q kex` only lists what the binary *supports*, not what the policy *allows*.)
+What each Rocky 10 minor release did:
 
-    **FIPS mode** also changed: on Rocky 10, the `fips-mode-setup` tool is gone and switching an installed system to FIPS mode is not supported. Enable FIPS by booting the installer with the `fips=1` kernel argument. Check with `cat /proc/sys/crypto/fips_enabled` (`1` means FIPS mode). Setting the `FIPS` crypto policy alone does not make a system FIPS-compliant.
+| Release | DEFAULT | FUTURE and FIPS | Off switch |
+|---|---|---|---|
+| 10.0 | Classical: OpenSSL 3.2 has no ML-KEM. Post-quantum only as a preview package with `DEFAULT:TEST-PQ` | Classical | None needed |
+| 10.1 | OpenSSL 3.5. Hybrids on and preferred in TLS and SSH, with a classical fallback | FUTURE prefers hybrids; FIPS has TLS hybrids only | `NO-PQ` added |
+| 10.2 | SSH adds two NIST-curve hybrids; libssh gets the hybrids | FUTURE allows **only** hybrids and TLS 1.3; FIPS adds `mlkem768nistp256-sha256` for SSH | Unchanged |
+| 10.3 | Unchanged | Unchanged | `NO-PQ` now also reaches RPM's signature checks; `NO-HMAC-SHA1` added |
+
+The 10.3 row is what we observed. The earlier rows are our reading of the `crypto-policies` changelog dates; [module 68](68-post-quantum-on-rocky.md#what-each-rocky-10-release-did) shows the line to look for on each release. Rocky 10 updates in place, so a 10.1 machine that runs `dnf update` gets the 10.3 lists, and its daemons use them after a restart.
+
+**Proving it follows the module's rule: the config is a promise, the connection is the proof.** Read the rulebook first. These lines are from Rocky 10.3 on `DEFAULT`:
+
+```console
+$ grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config
+Groups = *?X25519MLKEM768:?x25519_mlkem768:?SecP256r1MLKEM768:?p256_mlkem768:?SecP384r1MLKEM1024:?p384_mlkem1024/*?X25519:?secp256r1:?X448:?secp521r1:?secp384r1:?ffdhe2048:?ffdhe3072:?ffdhe4096:?ffdhe6144:?ffdhe8192
+$ grep -o 'mlkem[^,]*' /etc/crypto-policies/back-ends/opensshserver.config
+mlkem768x25519-sha256
+mlkem768nistp256-sha256
+mlkem1024nistp384-sha384
+```
+
+The `/` splits the TLS line into two lists, and each `*` marks a group the client sends a key share for. So a Rocky 10.3 client sends two: the hybrid, and plain X25519 as a fallback for servers that lack it. Then prove the connection:
+
+- **SSH server:** `sudo sshd -T | grep '^kexalgorithms '`. The first name should be `mlkem768x25519-sha256`. If it is not, an early drop-in overrides the policy.
+- **SSH connection:** `ssh -v HOST true 2>&1 | grep 'kex: algorithm'`. Look for `mlkem768x25519-sha256` (or `mlkem768nistp256-sha256` on FIPS). `curve25519-sha256` means the peer had no hybrid.
+- **TLS connection:** `curl -sv https://HOST/ -o /dev/null 2>&1 | grep 'SSL connection'`. The third field is the group: `X25519MLKEM768` or a classical one such as `x25519`.
+
+`ssh -Q kex` is not a proof: it lists what the binary *supports*, not what the policy *allows*.
+
+<!-- ev: captures/tls/handshakes.txt and captures/tls/hs.py (Python ssl over Rocky OpenSSL 3.5.9, localhost, P-256 certificate, DEFAULT and DEFAULT:NO-PQ) | observed | rockylinux/rockylinux:10.3 container, 2026-12-06 -->
+!!! evidence "Observed: the hybrid works, and makes the first message three times bigger"
+    **Seen on:** the official Rocky 10.3 container image, Python's `ssl` module over Rocky's OpenSSL 3.5.9, localhost, 2026-12-06. Under `DEFAULT` the ClientHello was 1,534 bytes and carried two key shares, `X25519MLKEM768` (1,216 bytes) and `X25519` (32 bytes). The server chose `X25519MLKEM768`. Under `DEFAULT:NO-PQ` the ClientHello was 512 bytes with one `X25519` share. Both completed in one round trip.
+
+    **Check it yourself:** on a VM, `curl -sv https://HOST/ -o /dev/null 2>&1 | grep 'SSL connection'`, once on `DEFAULT` and once after `sudo update-crypto-policies --set DEFAULT:NO-PQ`. Set `DEFAULT` again afterwards.
+
+At 1,534 bytes the first message no longer fits in one typical TCP segment. Most networks do not care. A few old middleboxes and load balancers do, and the symptom is a timeout against one server that Rocky 9 clients reach fine.
+
+What a hardener should do with all this:
+
+| Situation | Do this | Not this |
+|---|---|---|
+| A normal server or client | Leave `DEFAULT`. It already prefers the hybrid | `DEFAULT:TEST-PQ`: an experimental lab module, not "the PQ switch" |
+| You want the "most quantum-safe" setting | `DEFAULT`, plus proving the connections that matter | `FUTURE` on anything that talks to the internet, Rocky 9 or appliances |
+| One TLS peer breaks on the big hello | A [TLS-only custom subpolicy](68-post-quantum-on-rocky.md#narrower-drop-post-quantum-from-tls-only) with `group@TLS = -*MLKEM*`, on that client, with a ticket and a review date | `DEFAULT:NO-PQ` fleet-wide: it also removes the SSH hybrid and post-quantum signatures |
+| A scanner flags SSH HMAC-SHA1 (10.3) | `DEFAULT:NO-HMAC-SHA1`, with `:AD-SUPPORT` after it on AD hosts | `DEFAULT:NO-SHA1`, which does not exist on 10.3 |
+| Anyone, ever | | `FUTURE:NO-PQ`: it leaves no TLS group and no SSH key exchange in the policy, yet the tool accepts it |
+
+Two limits keep this honest. First, only key exchange is post-quantum. SSH host and user keys are still Ed25519, ECDSA or RSA, and Rocky 10's OpenSSH 9.9 has no post-quantum key type. The TLS policy already allows ML-DSA signatures, but public certificates do not use them yet. A signature only has to resist forgery when you connect, so this can wait; recorded key exchange cannot. Second, Rocky's ssh client does not warn when a server is classical. Silence is not proof. [Module 68](68-post-quantum-on-rocky.md#the-core-skill-prove-which-lock-a-connection-got) turns this into a full audit, and [module 33](33-tls-and-crypto-policies.md#post-quantum-tls-on-rocky-10) shows the TLS side with `openssl s_client`.
+
+**FIPS mode** is best chosen at install time on Rocky 10. The `fips-mode-setup` tool is gone. You can add `fips=1` to an installed system by hand ([module 63](63-rockys-crypto-stack.md#fips-one-switch-three-different-claims) shows how), but a switched system may not count as a validated configuration, so the conservative route is to boot the installer with the `fips=1` kernel argument, and check with `cat /proc/sys/crypto/fips_enabled` (`1` means FIPS mode). When you set only the policy, `sudo update-crypto-policies --set FIPS` itself warns: "Using 'update-crypto-policies --set FIPS' is not sufficient for FIPS compliance. The kernel must be started with `fips=1` for FIPS compliance."
+
+The FIPS policy is still post-quantum. It prefers `SecP256r1MLKEM768` in TLS and `mlkem768nistp256-sha256` in SSH, whose classical half is a NIST curve. In FIPS mode, sshd skips its Ed25519 host key and refuses Ed25519 user keys (`signature algorithm ssh-ed25519 not in PubkeyAcceptedAlgorithms`), observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07. If your only key is Ed25519, add an ECDSA P-256 or RSA key to `authorized_keys` and test it before the FIPS reboot, or you are locked out. [Module 63](63-rockys-crypto-stack.md#fips-one-switch-three-different-claims) separates the three meanings of "FIPS".
+
+!!! version "Rocky 9 vs 10: crypto policies"
+    Rocky 9's `DEFAULT` offers no post-quantum key exchange. A Rocky 10.3 client talking to a Rocky 9 server falls back to `X25519` or `curve25519-sha256` without a warning. Rocky 10's `DEFAULT` also dropped **TLS RSA key exchange**, which Rocky 9's `DEFAULT` still allowed, so an old client that only speaks those suites fails against Rocky 10 with `handshake failure`. On Rocky 9 the SSH crypto include sits inside `50-redhat.conf`; on Rocky 10 it has its own `40-redhat-crypto-policies.conf`. And the subpolicy lists differ: check `/usr/share/crypto-policies/policies/modules/` on each.
+
+<div class="quiz" data-answer="2" markdown>
+
+A hardening checklist written for Rocky 9 says: "Set `DEFAULT:NO-SHA1`, and for maximum security use `FUTURE`." You run a public web server on Rocky 10.3. What do you do?
+
+- Follow it: both settings make the server stronger
+- Neither: `NO-SHA1` does not exist on 10.3 and is refused, and `FUTURE` refuses every classical-only client; stay on `DEFAULT`, which already prefers the hybrid, and add `NO-HMAC-SHA1` if a scanner asks
+- Use `DEFAULT:TEST-PQ`, which is how Rocky turns post-quantum on
+
+Right. On 10.3 the tool exits with status 1 for `NO-SHA1` and changes nothing. `FUTURE` allows only hybrid key exchange since 10.2, so every classical-only client is refused, and many public clients are still classical. `TEST-PQ` is experimental, and `DEFAULT` has preferred the hybrid since 10.1.
+
+</div>
 
 ## Auditing with auditd
 
@@ -656,7 +761,7 @@ $ sudo aureport --login --failed | tail -3
 ```
 
 !!! warning "Immutable audit rules"
-    Many hardening guides end the rules with `-e 2`, which makes the loaded rules **immutable** until the next reboot: nobody, not even root, can change or delete them. That is the point (an intruder cannot quietly turn auditing off), but it also means your own fixes need a reboot. Also note that on Red Hat family systems `auditd.service` has historically set `RefuseManualStop=yes`, so `systemctl restart auditd` is refused and `sudo service auditd restart` is the supported way (check with `systemctl cat auditd | grep Refuse`). You rarely need it: `augenrules --load` reloads rules without restarting the daemon.
+    Many hardening guides end the rules with `-e 2`, which makes the loaded rules **immutable** until the next reboot: nobody, not even root, can change or delete them. That is the point (an intruder cannot quietly turn auditing off), but it also means your own fixes need a reboot. Also note that Rocky's `auditd.service` sets `RefuseManualStop=yes`, so `systemctl restart auditd` is refused and `sudo service auditd restart` is the supported way (check with `systemctl cat auditd | grep Refuse`). You rarely need it: `augenrules --load` reloads rules without restarting the daemon.
 
 <div class="quiz" data-answer="3" markdown>
 
@@ -718,7 +823,7 @@ Run `aide --check` regularly, for example from a systemd timer, and send the res
 
 You have now seen dozens of individual settings. Organisations usually need to prove they match a published **benchmark**: the **CIS** Benchmarks, or the US government's **DISA STIG**. Checking hundreds of rules by hand is not realistic.
 
-**SCAP** is a standard format for machine-readable security checks. **OpenSCAP** (`oscap`) is the scanner, and the **SCAP Security Guide** (`scap-security-guide` package, built from the ComplianceAsCode project) provides the content: rules and profiles for Rocky and RHEL.
+**SCAP** is a standard format for machine-readable security checks. **OpenSCAP** (`oscap`) is the scanner, and the **SCAP Security Guide** (`scap-security-guide` package, built from the ComplianceAsCode project) provides the content: rules and profiles for Rocky and other distributions.
 
 ```console
 $ sudo dnf install -y openscap-scanner scap-security-guide
@@ -757,7 +862,7 @@ Result  pass
 Open the HTML report in a browser: every rule has a description, a rationale, the result, and remediation steps. `oscap` exits with code `2` when some rules fail, which is normal for a first scan.
 
 ??? question "Under the hood: why a scan says notapplicable for everything"
-    Every rule in a datastream carries a **CPE** platform check: "this rule applies to Red Hat Enterprise Linux 10", for example. `oscap` first asks "is this machine that platform?" by looking at files such as `/etc/os-release`. If you scan a Rocky machine with the RHEL datastream (`ssg-rhel10-ds.xml`), many rules come back `notapplicable` instead of `pass` or `fail`, and the report looks oddly clean. It is a common "OpenSCAP is broken" report on the Rocky forums.
+    Every rule in a datastream carries a **CPE** platform check: "this rule applies to platform X, version 10", for example. `oscap` first asks "is this machine that platform?" by looking at files such as `/etc/os-release`. If you scan a Rocky machine with a datastream built for a different distribution (such as `ssg-rhel10-ds.xml`, which may sit in the same directory), many rules come back `notapplicable` instead of `pass` or `fail`, and the report looks oddly clean. It is a common "OpenSCAP is broken" report on the Rocky forums.
 
     The fix is to use the datastream built for your distribution. If you see a wall of `notapplicable`, check which file you passed. The datastream is just XML: `oscap info "$DS"` shows its product, version and generation date, which also tells you whether your content is older than the benchmark revision an auditor is asking about.
 
@@ -842,6 +947,7 @@ $ sudo ss -tulpn
 $ systemctl list-unit-files --type=service --state=enabled
 $ getenforce
 $ update-crypto-policies --show
+$ update-crypto-policies --check
 ```
 
 </div>
@@ -865,7 +971,7 @@ Disable and remove what the server does not need. Close the matching firewall se
 
 <div class="step" data-title="Lock the doors" markdown>
 
-Install your SSH key, test it, then add `/etc/ssh/sshd_config.d/10-hardening.conf` (no root, no passwords, `AllowGroups`). Validate with `sshd -t`, reload, verify with `sshd -T`. Tidy `/etc/sudoers.d/`. Enable faillock.
+Install your SSH key, test it, then add `/etc/ssh/sshd_config.d/10-hardening.conf` (no root, no passwords, `AllowGroups`). Validate with `sshd -t`, reload, verify with `sshd -T`. Tidy `/etc/sudoers.d/`. Enable faillock. Leave the crypto policy on `DEFAULT` and prove the hybrid key exchange; add `NO-HMAC-SHA1` if your scanner asks.
 
 </div>
 
@@ -891,6 +997,8 @@ Run an OpenSCAP scan against the profile your organisation uses. Fix what matter
 
 ### Practice: check a server's security posture
 
+Type each command. The output it prints is illustrative, not from a real host.
+
 <div class="terminal-sim" data-title="Security posture check" data-prompt="[alex@web01 ~]$ " markdown>
 
 <div class="task" data-expect="dnf updateinfo list --security" data-match="(sudo )?dnf updateinfo (list )?--security( list)?|(sudo )?dnf updateinfo list sec" data-hint="dnf updateinfo can list advisories; filter with --security." markdown>
@@ -898,8 +1006,8 @@ Run an OpenSCAP scan against the profile your organisation uses. Fix what matter
 **Step 1.** List the security advisories that apply to this machine.
 
 ```text
-RLSA-2026:1234 Important/Sec.  openssl-libs-1:3.5.1-4.el10_1.x86_64
-RLSA-2026:1251 Important/Sec.  kernel-6.12.0-124.21.1.el10_1.x86_64
+RLSA-2026:1234 Important/Sec.  openssl-libs-1:3.5.9-2.el10_3.x86_64
+RLSA-2026:1251 Important/Sec.  kernel-6.12.0-211.8.1.el10_3.x86_64
 ```
 
 </div>
@@ -910,7 +1018,7 @@ RLSA-2026:1251 Important/Sec.  kernel-6.12.0-124.21.1.el10_1.x86_64
 
 ```text
 Upgraded:
-  kernel-6.12.0-124.21.1.el10_1.x86_64   openssl-libs-1:3.5.1-4.el10_1.x86_64 …
+  kernel-6.12.0-211.8.1.el10_3.x86_64   openssl-libs-1:3.5.9-2.el10_3.x86_64 …
 Complete!
 ```
 
@@ -1044,7 +1152,7 @@ maxauthtries 3
     **Check your work:** step 3 shows `permitrootlogin no`, `passwordauthentication no`, `maxauthtries 3`. In step 4 the key login prints your username, and the password attempt fails immediately with `Permission denied (publickey,gssapi-keyex,gssapi-with-mic).` without ever asking for a password.
 
     ??? success "What just happened?"
-        Your `10-` file sorts before `50-redhat.conf`, and sshd keeps the first value it reads, so your settings won. `sshd -T` proved it. The "Permission denied" list shows the only methods the server now offers; `password` is no longer one of them.
+        Your `10-` file sorts before `40-redhat-crypto-policies.conf` and `50-redhat.conf`, and sshd keeps the first value it reads, so your settings won. `sshd -T` proved it. The "Permission denied" list shows the only methods the server now offers; `password` is no longer one of them.
 
     **Clean up:**
 
@@ -1191,18 +1299,55 @@ maxauthtries 3
 
     **Clean up:** `rm -f /tmp/cis-results.xml /tmp/cis-report.html /tmp/cis-scan.txt /tmp/cis-fix.yml` (optionally `sudo dnf remove openscap-scanner scap-security-guide`).
 
+!!! lab "Lab 6: Prove the crypto lock, then remove one weak MAC"
+
+    - **Tier** A: one Rocky 10.3 VM with sudo and sshd running
+    - **Status** Tested partly
+    - **Time** about 10 minutes
+    - **Hardware** any Rocky 10 VM
+    - **Tested on** Rocky 10.3 official container image, 2026-12-06: the `update-crypto-policies` and `grep` commands. The step 1 `sshd -T` and `ssh -v` lines were captured on a Rocky 10.3 VM on 2026-12-07; the step 2 `sshd -T` line was not
+
+    **Goal:** Prove that SSH and TLS prefer the post-quantum hybrid, then replace the Rocky 9 habit `NO-SHA1` with the Rocky 10.3 switch.
+
+    1. Read the rulebook, then the effective server list and one real connection:
+
+        ```bash
+        update-crypto-policies --show; update-crypto-policies --check
+        grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config | cut -d: -f1
+        sudo sshd -T | grep -E '^(kexalgorithms|macs) '
+        ssh -v -o BatchMode=yes localhost true 2>&1 | grep 'kex: algorithm'
+        ```
+
+    2. Try the old habit, then the new switch, and prove it reached sshd:
+
+        ```bash
+        sudo update-crypto-policies --set DEFAULT:NO-SHA1; echo "exit: $?"
+        sudo update-crypto-policies --set DEFAULT:NO-HMAC-SHA1
+        grep -c hmac-sha1 /etc/crypto-policies/back-ends/opensshserver.config
+        sudo sshd -T | grep '^macs '
+        ```
+
+    **Check your work:** step 1 prints `DEFAULT`, "The configured policy matches the generated policy" and `Groups = *?X25519MLKEM768`. The `kexalgorithms` line starts with `mlkem768x25519-sha256`, and the `kex: algorithm` debug line names it (the login itself may fail in batch mode; the key exchange comes first). On our VM that line read `debug1: kex: algorithm: mlkem768x25519-sha256`, and the DEFAULT `macs` line still listed `hmac-sha1-etm@openssh.com` and `hmac-sha1`. In step 2, `NO-SHA1` is refused with `Unknown policy` and `exit: 1`, the `grep -c` prints `0`, and the `macs` line has no `hmac-sha1`.
+
+    ??? success "What just happened?"
+        The back-end files are the rulebook; `sshd -T` and `ssh -v` are the proof. You did not restart sshd in step 2: `update-crypto-policies --set` runs `reload-cmds.sh`, which restarts a running sshd. httpd or nginx would still need a restart of their own.
+
+    **Clean up:** `sudo update-crypto-policies --set DEFAULT`
+
 ## Common pitfalls
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | Locked out after an SSH change | Disabled passwords before testing keys, or `AllowGroups` missed your group | Keep a session open; test in a new terminal; use console access to fix |
-| SSH setting "ignored" | An earlier-sorting drop-in sets it first | `sshd -T` to see the effective value; rename your file (`10-…`) |
+| SSH setting "ignored" | An earlier-sorting drop-in sets it first; for `Ciphers`, `MACs` or `KexAlgorithms`, the policy include in `40-redhat-crypto-policies.conf` | `sshd -T` to see the effective value; rename your file (`10-…`), or use a subpolicy |
 | Updates installed, still vulnerable | Old library still loaded, old kernel still running | `dnf needs-restarting -r` / `-s`; restart or reboot |
 | Audit rules cannot be changed | Rules loaded with `-e 2` (immutable) | Edit the files, then reboot |
 | `systemctl restart auditd` refused | auditd's unit forbids manual stop | `sudo service auditd restart`, or `augenrules --load` for rules |
 | AIDE report is pages of noise | Baseline never updated after patching | `aide --update` after reviewing, then promote the new DB |
-| Old client cannot connect after policy change | `FUTURE` rejects its key size or algorithms, or (Rocky 10) it only speaks TLS RSA key exchange, which `DEFAULT` no longer allows | Upgrade the client; use a narrow subpolicy if you must |
-| `fips-mode-setup: command not found` | Removed in Rocky 10 | Reinstall with `fips=1` on the installer kernel command line |
+| Old client cannot connect after policy change | `FUTURE` allows only hybrid key exchange (10.2+) and 3072-bit RSA, or the client only speaks TLS RSA key exchange, which `DEFAULT` no longer allows | Go back to `DEFAULT`; upgrade the client; use a narrow subpolicy if you must |
+| `Unknown policy` for `DEFAULT:NO-SHA1` | That module does not exist on Rocky 10.3 | `DEFAULT:NO-HMAC-SHA1` if the goal is SSH HMAC-SHA1; check `policies/modules/` |
+| `fips-mode-setup: command not found` | Removed in Rocky 10 | Install with `fips=1` on the installer kernel command line |
+| SSH key refused after enabling FIPS mode | FIPS mode refuses Ed25519 keys | Authorize an ECDSA P-256 or RSA key before the reboot; fix from the console |
 | A real user is locked out | faillock counted someone else's guesses | `faillock --user <name> --reset`; prefer keys and fail2ban for internet-facing SSH |
 | OpenSCAP remediation broke a service | Applied a generic profile blindly | Test on a VM first; record exceptions |
 
@@ -1226,6 +1371,8 @@ maxauthtries 3
 | `faillock --user <u>` / `--reset` | Show / clear a user's failures |
 | `fail2ban-client status sshd` | Banned IPs for the SSH jail |
 | `update-crypto-policies --show` / `--set <POLICY>` | Show / change crypto policy |
+| `update-crypto-policies --check` | Back-end files still match the policy? |
+| `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config` | TLS groups the policy allows; hybrid first on 10.1+ |
 | `augenrules --load` / `auditctl -l` | Load / list audit rules |
 | `ausearch -k <key> -i` | Find audit events by key, with names |
 | `aureport --summary` / `--login --failed` | Audit summaries |
@@ -1258,22 +1405,6 @@ Another file wins (drop-in order), old code is still running (restart or reboot)
 
 <div class="card" markdown>
 
-What is defense in depth?
-
-Stacking independent security layers (network, authentication, privilege, patching, containment, detection) so an attacker must defeat all of them, and a failure in one is caught by another.
-
-</div>
-
-<div class="card" markdown>
-
-What is an RLSA?
-
-A Rocky Linux Security Advisory, such as `RLSA-2026:1234`. It has a severity and lists the CVEs fixed. `dnf updateinfo` shows them.
-
-</div>
-
-<div class="card" markdown>
-
 Why does a security update not always protect you right away?
 
 Running programs keep the old library in memory and the old kernel runs until reboot. Check with `dnf needs-restarting -r` and `-s`.
@@ -1284,23 +1415,23 @@ Running programs keep the old library in memory and the old kernel runs until re
 
 How do SSH drop-ins in `/etc/ssh/sshd_config.d/` interact?
 
-They are read in alphabetical order and, for most options, the first value wins. Name yours to sort before `50-redhat.conf` and verify with `sshd -T`.
+They are read in alphabetical order and, for most options, the first value wins. `10-hardening.conf` beats `50-redhat.conf`. Crypto keywords must sort before `40-redhat-crypto-policies.conf` on Rocky 10. Verify with `sshd -T`.
 
 </div>
 
 <div class="card" markdown>
 
-faillock vs fail2ban?
+Is a Rocky 10.3 server on DEFAULT post-quantum?
 
-faillock (PAM, built in) locks *accounts* after failures. fail2ban (EPEL) bans *source IPs* with firewall rules after failures in the logs.
+Its key exchange is: since 10.1, TLS prefers `X25519MLKEM768` and SSH `mlkem768x25519-sha256`, with a silent classical fallback. Its host keys and certificates are still classical. Prove each connection with `ssh -v` or `curl -sv`.
 
 </div>
 
 <div class="card" markdown>
 
-What changed in Rocky 10.1's DEFAULT crypto policy?
+`DEFAULT:NO-SHA1` fails on Rocky 10.3. What replaces it?
 
-It enables and prefers post-quantum hybrid key exchange (ML-KEM) for TLS and SSH where both ends support it.
+Nothing of that name: the module was dropped. If the goal is removing SSH HMAC-SHA1, use `DEFAULT:NO-HMAC-SHA1` (new in 10.3), with `:AD-SUPPORT` after it on AD hosts.
 
 </div>
 
@@ -1308,7 +1439,7 @@ It enables and prefers post-quantum hybrid key exchange (ML-KEM) for TLS and SSH
 
 How do you enable FIPS mode on Rocky 10?
 
-At installation, with `fips=1` on the installer's kernel command line. `fips-mode-setup` was removed and switching after install is not supported.
+At installation, with `fips=1` on the installer's kernel command line. `fips-mode-setup` was removed. Adding `fips=1` later works technically but may not count as a validated configuration.
 
 </div>
 
@@ -1346,15 +1477,17 @@ What do OpenSCAP and the SCAP Security Guide each provide?
     - Patch by advisory with `dnf updateinfo` and `dnf upgrade --security`, automate with `dnf-automatic`, and restart what `needs-restarting` reports.
     - SSH: Ed25519 keys, no root login, no passwords, settings in an early-sorting drop-in, proven with `sshd -T`.
     - Keep sudo rules narrow and in `/etc/sudoers.d/`; use faillock for accounts and fail2ban for noisy IPs.
-    - One crypto policy configures every library. Rocky 10.1's DEFAULT prefers post-quantum key exchange, and FIPS mode is an install-time choice.
+    - One crypto policy configures every library. Since Rocky 10.1, DEFAULT prefers hybrid post-quantum key exchange; leave it on, prove it per connection, use narrow subpolicies (`NO-HMAC-SHA1` on 10.3, not `NO-SHA1`), and keep `FUTURE` off anything that talks to classical peers. FIPS mode is best chosen at install time, and it refuses Ed25519 SSH keys.
     - auditd records who did what (by `auid`); AIDE records what changed; OpenSCAP proves compliance against CIS or STIG.
     - fapolicyd, USBGuard and systemd sandboxing add containment where they fit.
 
 ## Go deeper
 
 - Man pages: [[man:sshd_config(5)]] [[man:update-crypto-policies(8)]] [[man:crypto-policies(7)]] [[man:auditctl(8)]] [[man:ausearch(8)]] [[man:aureport(8)]] [[man:aide(1)]] [[man:oscap(8)]] [[man:faillock(8)]] [[man:dnf-automatic(8)]]
-- [RHEL 10: Security hardening](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/index)
-- [Red Hat blog: What's new in post-quantum cryptography in RHEL 10.1](https://www.redhat.com/en/blog/whats-new-post-quantum-cryptography-rhel-101)
+- [crypto-policies on GitLab](https://gitlab.com/redhat-crypto/fedora-crypto-policies): the policy and subpolicy sources, including `NO-PQ.pmod` and `NO-HMAC-SHA1.pmod`.
+- [OpenSSH and post-quantum cryptography](https://www.openssh.com/pq.html): why key exchange moved first.
+- [Rocky Linux errata](https://errata.rockylinux.org/): every RLSA with its CVEs and packages.
+- Related modules: [33 · Post-quantum TLS on Rocky 10](33-tls-and-crypto-policies.md#post-quantum-tls-on-rocky-10), [65 · Post-quantum SSH on Rocky 10](65-ssh-under-the-hood.md#post-quantum-ssh-on-rocky-10), [68 · Post-quantum on Rocky](68-post-quantum-on-rocky.md).
 - [ComplianceAsCode project (SCAP Security Guide)](https://github.com/ComplianceAsCode/content)
 - [Rocky Linux documentation](https://docs.rockylinux.org/)
 

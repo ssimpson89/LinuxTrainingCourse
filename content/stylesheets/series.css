@@ -42,8 +42,10 @@
   mask-image: var(--md-admonition-icon--freshness);
 }
 
-/* ---------------------------------------------------------- pipeline strip */
-/* Markup (md_in_html, an ordered list inside a div):
+/* ---------------------------------------------------- pipeline and series strips */
+/* Two components share these base rules:
+
+   1. The pipeline strip (modules 40 to 53). Stage names light nodes:
 
    <div class="pipeline-strip" data-here="sign" role="group"
         aria-label="Rocky build pipeline, six stages" markdown>
@@ -60,9 +62,16 @@
    data-here takes one or more stage names separated by spaces (source build
    sign compose publish install). It lights those nodes. Leave it off, or use
    data-here="none", to light nothing. A text equivalent line goes under the
-   strip, so the position is also stated in words. */
+   strip, so the position is also stated in words.
 
-[dir] .md-typeset .pipeline-strip {
+   2. The generalised series strip (modules 60 to 69): .series-strip plus a
+   modifier. .crypto-strip has six boxes and a rail paragraph; .version-strip
+   has four items in sequence. data-here takes box numbers 1 to 8 and the word
+   "rail". data-pq takes N:state with state = risk, holds, hybrid or pending.
+   attr_list cannot attach to list items, so all state lives on the container.
+   Exact markup is in STYLE.md ("Crypto series components"). */
+
+[dir] .md-typeset :is(.pipeline-strip, .series-strip) {
   margin: 1.2rem 0 0.5rem;
   padding: 0.6rem;
   border: var(--course-border-width) solid var(--course-border);
@@ -71,9 +80,9 @@
   box-shadow: var(--course-shadow-sm);
 }
 
-[dir] .md-typeset .pipeline-strip > ol {
+[dir] .md-typeset :is(.pipeline-strip, .series-strip) > ol {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--strip-n, 6), minmax(0, 1fr));
   gap: 0.4rem;
   margin: 0;
   padding: 0;
@@ -81,7 +90,10 @@
   counter-reset: pipeline-stage;
 }
 
-[dir] .md-typeset .pipeline-strip > ol > li {
+[dir] .md-typeset .crypto-strip { --strip-n: 6; }
+[dir] .md-typeset .version-strip { --strip-n: 4; }
+
+[dir] .md-typeset :is(.pipeline-strip, .series-strip) > ol > li {
   position: relative;
   min-width: 0;
   margin: 0;
@@ -98,12 +110,12 @@
   counter-increment: pipeline-stage;
 }
 
-[dir] .md-typeset .pipeline-strip > ol > li::marker {
+[dir] .md-typeset :is(.pipeline-strip, .series-strip) > ol > li::marker {
   content: none;
 }
 
 /* Stage number above the name. The lit node also says "here" in words. */
-[dir] .md-typeset .pipeline-strip > ol > li::before {
+[dir] .md-typeset :is(.pipeline-strip, .series-strip) > ol > li::before {
   content: counter(pipeline-stage);
   display: block;
   color: var(--course-muted);
@@ -113,9 +125,15 @@
   letter-spacing: 0.04em;
 }
 
-/* Small arrow between nodes on the single-row layout only. */
+/* The version strip items already start with a release number. */
+[dir] .md-typeset .version-strip > ol > li::before {
+  content: none;
+}
+
+/* Small arrow between nodes on the single-row layout only. The crypto strip
+   is a toolkit, not a sequence, so it has no arrows. */
 @media (min-width: 44.01em) {
-  [dir] .md-typeset .pipeline-strip > ol > li:not(:last-child)::after {
+  [dir] .md-typeset :is(.pipeline-strip, .version-strip) > ol > li:not(:last-child)::after {
     content: "\203A";
     content: "\203A" / "";
     position: absolute;
@@ -134,7 +152,15 @@
 [dir] .md-typeset .pipeline-strip[data-here~="sign"] > ol > li:nth-child(3),
 [dir] .md-typeset .pipeline-strip[data-here~="compose"] > ol > li:nth-child(4),
 [dir] .md-typeset .pipeline-strip[data-here~="publish"] > ol > li:nth-child(5),
-[dir] .md-typeset .pipeline-strip[data-here~="install"] > ol > li:nth-child(6) {
+[dir] .md-typeset .pipeline-strip[data-here~="install"] > ol > li:nth-child(6),
+[dir] .md-typeset .series-strip[data-here~="1"] > ol > li:nth-child(1),
+[dir] .md-typeset .series-strip[data-here~="2"] > ol > li:nth-child(2),
+[dir] .md-typeset .series-strip[data-here~="3"] > ol > li:nth-child(3),
+[dir] .md-typeset .series-strip[data-here~="4"] > ol > li:nth-child(4),
+[dir] .md-typeset .series-strip[data-here~="5"] > ol > li:nth-child(5),
+[dir] .md-typeset .series-strip[data-here~="6"] > ol > li:nth-child(6),
+[dir] .md-typeset .series-strip[data-here~="7"] > ol > li:nth-child(7),
+[dir] .md-typeset .series-strip[data-here~="8"] > ol > li:nth-child(8) {
   border-color: var(--md-accent-fg-color);
   background-color: color-mix(in srgb, var(--md-accent-fg-color) 14%, var(--course-surface-soft));
   box-shadow: inset 0 -0.18rem 0 var(--md-accent-fg-color);
@@ -147,25 +173,145 @@
 [dir] .md-typeset .pipeline-strip[data-here~="sign"] > ol > li:nth-child(3)::before,
 [dir] .md-typeset .pipeline-strip[data-here~="compose"] > ol > li:nth-child(4)::before,
 [dir] .md-typeset .pipeline-strip[data-here~="publish"] > ol > li:nth-child(5)::before,
-[dir] .md-typeset .pipeline-strip[data-here~="install"] > ol > li:nth-child(6)::before {
+[dir] .md-typeset .pipeline-strip[data-here~="install"] > ol > li:nth-child(6)::before,
+[dir] .md-typeset .series-strip[data-here~="1"] > ol > li:nth-child(1)::before,
+[dir] .md-typeset .series-strip[data-here~="2"] > ol > li:nth-child(2)::before,
+[dir] .md-typeset .series-strip[data-here~="3"] > ol > li:nth-child(3)::before,
+[dir] .md-typeset .series-strip[data-here~="4"] > ol > li:nth-child(4)::before,
+[dir] .md-typeset .series-strip[data-here~="5"] > ol > li:nth-child(5)::before,
+[dir] .md-typeset .series-strip[data-here~="6"] > ol > li:nth-child(6)::before,
+[dir] .md-typeset .series-strip[data-here~="7"] > ol > li:nth-child(7)::before,
+[dir] .md-typeset .series-strip[data-here~="8"] > ol > li:nth-child(8)::before {
   content: counter(pipeline-stage) " \00B7  here";
   color: var(--md-accent-fg-color);
 }
 
+[dir] .md-typeset .version-strip[data-here~="1"] > ol > li:nth-child(1)::before,
+[dir] .md-typeset .version-strip[data-here~="2"] > ol > li:nth-child(2)::before,
+[dir] .md-typeset .version-strip[data-here~="3"] > ol > li:nth-child(3)::before,
+[dir] .md-typeset .version-strip[data-here~="4"] > ol > li:nth-child(4)::before,
+[dir] .md-typeset .version-strip[data-here~="5"] > ol > li:nth-child(5)::before,
+[dir] .md-typeset .version-strip[data-here~="6"] > ol > li:nth-child(6)::before,
+[dir] .md-typeset .version-strip[data-here~="7"] > ol > li:nth-child(7)::before,
+[dir] .md-typeset .version-strip[data-here~="8"] > ol > li:nth-child(8)::before {
+  content: "here";
+}
+
+/* Quantum markers (crypto strip, from module 67 on). Never colour alone:
+   each state has a word, a glyph and its own border pattern.
+   risk = solid + cross-hatch, holds = solid, hybrid = double, pending = dashed. */
+[dir] .md-typeset .series-strip[data-pq~="1:risk"] > ol > li:nth-child(1),
+[dir] .md-typeset .series-strip[data-pq~="2:risk"] > ol > li:nth-child(2),
+[dir] .md-typeset .series-strip[data-pq~="3:risk"] > ol > li:nth-child(3),
+[dir] .md-typeset .series-strip[data-pq~="4:risk"] > ol > li:nth-child(4),
+[dir] .md-typeset .series-strip[data-pq~="5:risk"] > ol > li:nth-child(5),
+[dir] .md-typeset .series-strip[data-pq~="6:risk"] > ol > li:nth-child(6),
+[dir] .md-typeset .series-strip[data-pq~="7:risk"] > ol > li:nth-child(7),
+[dir] .md-typeset .series-strip[data-pq~="8:risk"] > ol > li:nth-child(8) {
+  --pq-hue: var(--q-risk);
+  --pq-word: "\2715  at risk";
+  border-style: solid;
+  border-color: var(--pq-hue);
+  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--pq-hue) 16%, transparent) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--pq-hue) 16%, transparent) 0 2px, transparent 2px 7px);
+}
+
+[dir] .md-typeset .series-strip[data-pq~="1:holds"] > ol > li:nth-child(1),
+[dir] .md-typeset .series-strip[data-pq~="2:holds"] > ol > li:nth-child(2),
+[dir] .md-typeset .series-strip[data-pq~="3:holds"] > ol > li:nth-child(3),
+[dir] .md-typeset .series-strip[data-pq~="4:holds"] > ol > li:nth-child(4),
+[dir] .md-typeset .series-strip[data-pq~="5:holds"] > ol > li:nth-child(5),
+[dir] .md-typeset .series-strip[data-pq~="6:holds"] > ol > li:nth-child(6),
+[dir] .md-typeset .series-strip[data-pq~="7:holds"] > ol > li:nth-child(7),
+[dir] .md-typeset .series-strip[data-pq~="8:holds"] > ol > li:nth-child(8) {
+  --pq-hue: var(--q-ok);
+  --pq-word: "\2713  holds";
+  border-style: solid;
+  border-color: var(--pq-hue);
+}
+
+[dir] .md-typeset .series-strip[data-pq~="1:hybrid"] > ol > li:nth-child(1),
+[dir] .md-typeset .series-strip[data-pq~="2:hybrid"] > ol > li:nth-child(2),
+[dir] .md-typeset .series-strip[data-pq~="3:hybrid"] > ol > li:nth-child(3),
+[dir] .md-typeset .series-strip[data-pq~="4:hybrid"] > ol > li:nth-child(4),
+[dir] .md-typeset .series-strip[data-pq~="5:hybrid"] > ol > li:nth-child(5),
+[dir] .md-typeset .series-strip[data-pq~="6:hybrid"] > ol > li:nth-child(6),
+[dir] .md-typeset .series-strip[data-pq~="7:hybrid"] > ol > li:nth-child(7),
+[dir] .md-typeset .series-strip[data-pq~="8:hybrid"] > ol > li:nth-child(8) {
+  --pq-hue: var(--q-ok);
+  --pq-word: "\29C9  hybrid on";
+  border-style: double;
+  border-color: var(--pq-hue);
+  border-width: 0.2rem;
+}
+
+[dir] .md-typeset .series-strip[data-pq~="1:pending"] > ol > li:nth-child(1),
+[dir] .md-typeset .series-strip[data-pq~="2:pending"] > ol > li:nth-child(2),
+[dir] .md-typeset .series-strip[data-pq~="3:pending"] > ol > li:nth-child(3),
+[dir] .md-typeset .series-strip[data-pq~="4:pending"] > ol > li:nth-child(4),
+[dir] .md-typeset .series-strip[data-pq~="5:pending"] > ol > li:nth-child(5),
+[dir] .md-typeset .series-strip[data-pq~="6:pending"] > ol > li:nth-child(6),
+[dir] .md-typeset .series-strip[data-pq~="7:pending"] > ol > li:nth-child(7),
+[dir] .md-typeset .series-strip[data-pq~="8:pending"] > ol > li:nth-child(8) {
+  --pq-hue: var(--q-pending);
+  --pq-word: "\29D6  in progress";
+  border-style: dashed;
+  border-color: var(--pq-hue);
+}
+
+[dir] .md-typeset .series-strip[data-pq] > ol > li::after {
+  content: var(--pq-word, none);
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--pq-hue, var(--course-muted));
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* The policy rail: the paragraph after the list, drawn as a full-width bar
+   that every box sits on. data-here="rail" accents it. */
+[dir] .md-typeset .series-strip > ol + p {
+  margin: 0.45rem 0 0;
+  padding: 0.3rem 0.5rem 0.2rem;
+  border-top: 0.2rem solid var(--course-border-strong);
+  color: var(--course-muted);
+  font-size: 0.66rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+}
+
+[dir] .md-typeset .series-strip[data-here~="rail"] > ol + p {
+  border-top-color: var(--md-accent-fg-color);
+  background-color: color-mix(in srgb, var(--md-accent-fg-color) 10%, transparent);
+  color: var(--course-ink);
+}
+
+[dir] .md-typeset .series-strip[data-here~="rail"] > ol + p::before {
+  content: "here \00B7  ";
+  color: var(--md-accent-fg-color);
+  font-family: var(--md-code-font-family);
+  font-size: 0.58rem;
+  font-weight: 500;
+}
+
 /* The text equivalent paragraph sits right under the strip. */
-[dir] .md-typeset .pipeline-strip + p {
+[dir] .md-typeset :is(.pipeline-strip, .series-strip) + p {
   margin-top: 0.4rem;
   color: var(--course-muted);
   font-size: 0.72rem;
 }
 
-/* Tablet and phone: two rows of three, then three rows of two. No scrolling. */
+/* Tablet and phone: two rows of three, then three rows of two. No scrolling.
+   The four-item version strip goes to two columns. */
 @media (max-width: 44em) {
-  [dir] .md-typeset .pipeline-strip > ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [dir] .md-typeset :is(.pipeline-strip, .crypto-strip) > ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [dir] .md-typeset .version-strip > ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 30em) {
-  [dir] .md-typeset .pipeline-strip > ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [dir] .md-typeset :is(.pipeline-strip, .crypto-strip) > ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ------------------------------------------------------- lab status line */
