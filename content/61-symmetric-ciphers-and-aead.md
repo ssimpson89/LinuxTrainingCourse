@@ -1081,13 +1081,15 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
 !!! lab "Lab 4: Read a LUKS2 header on a loop file"
 
     - **Tier** A: one Rocky 10 VM with sudo
-    - **Status** Read-along
+    - **Status** Tested
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM with 1 GiB of free RAM (argon2id is memory-hungry on purpose)
-    - **Tested on** not run for this page (checked 2026-12-06): the Rocky 10.3 container image has no `cryptsetup` and cannot map devices, and the Rocky 10.3 cloud VM we used on 2026-12-07 did not have it installed either (`sudo dnf install cryptsetup`); the expected tokens match the `luksDump` output in module 10
+    - **Tested on** Rocky 10.3 cloud VM (4 GB RAM), 2026-12-07, as root: steps 2 to 4 ran with `cryptsetup` 2.8.6, installed with `dnf install cryptsetup` because the cloud image does not ship it. We formatted the image file directly (no loop device) and gave the passphrase on stdin; the header comes out the same
     - **Promise** [[promise:secrecy]]
 
     **Goal:** Make a throwaway LUKS2 volume in a file and read its cipher, key size and PBKDF.
+
+    **You'll need:** `cryptsetup`. Install it with `sudo dnf -y install cryptsetup` if `cryptsetup --version` fails.
 
     1. Create a 64 MiB file and attach it to a loop device:
 
@@ -1104,19 +1106,36 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         sudo cryptsetup luksFormat --type luks2 "$LOOP"
         ```
 
-    3. Read the parts this module talks about:
+    3. Read the parts this module talks about. Our run printed this (trimmed):
 
-        ```bash
-        sudo cryptsetup luksDump "$LOOP" | grep -E 'Version|cipher:|Key:|PBKDF:|sector:'
+        ```console
+        $ sudo cryptsetup luksDump "$LOOP" | grep -E 'Version|cipher:|Cipher|Key:|PBKDF|Time cost|Memory|Hash'
+        Version:       	2
+        	cipher: aes-xts-plain64
+        	Key:        512 bits
+        	Cipher:     aes-xts-plain64
+        	Cipher key: 512 bits
+        	PBKDF:      argon2id
+        	Time cost:  4
+        	Memory:     676436
+        	Hash:       sha256
         ```
 
-    4. Benchmark the ciphers and key-derivation functions on this CPU:
+        A 512-bit XTS key is two AES-256 keys, so this is AES-256-XTS. `Memory` is in KiB: argon2id took about 660 MiB per guess on our 4 GB VM. cryptsetup picks the cost by timing your machine at format time, so a bigger or smaller VM prints a different number. `Hash: sha256` is the digest that checks the volume key.
 
-        ```bash
-        cryptsetup benchmark
+    4. Benchmark the disk cipher on this CPU, at both key sizes:
+
+        ```console
+        $ cryptsetup benchmark -c aes-xts-plain64
+        # Algorithm |       Key |      Encryption |      Decryption
+            aes-xts        256b      1690.9 MiB/s      1656.7 MiB/s
+        $ cryptsetup benchmark -c aes-xts-plain64 -s 512
+            aes-xts        512b      1435.8 MiB/s      1469.3 MiB/s
         ```
 
-    **Check your work:** step 3 shows `Version:` with `2`, a `cipher: aes-xts-plain64` line under the data segment, `Key: 512 bits` and `PBKDF: argon2id` under keyslot 0, and a `sector:` size. On a FIPS-mode VM the PBKDF line says `pbkdf2` instead. In step 4, find the `aes-xts` rows and compare the 512-bit key line with your Lab 3 results.
+        Plain `cryptsetup benchmark` tests every cipher and PBKDF; your figures depend on the CPU.
+
+    **Check your work:** step 3 shows `Version:` with `2`, `cipher: aes-xts-plain64`, `Key: 512 bits` and `PBKDF: argon2id`. On a FIPS-mode VM the PBKDF line says `pbkdf2` instead. In step 4 the 512-bit line is a little slower than the 256-bit one (about 15% on our VM); compare it with your Lab 3 results.
 
     ??? success "What just happened?"
         `luksFormat` made a random volume key, wrapped it in keyslot 0 with a key derived from your passphrase by argon2id, and recorded `aes-xts-plain64` in the header. Nothing in the dump mentions a tag, because XTS has none.
@@ -1291,7 +1310,7 @@ How many times more work is AES-256 than AES-128 to brute-force?
 !!! unknown "What nobody outside the project can tell you"
     - Whether your hypervisor passes AES-NI and VAES to your VMs depends on the CPU model your platform chose. No document from Rocky can tell you; only `/proc/cpuinfo` inside the VM shows it.
     - Whether a later Rocky release will move DEFAULT toward FUTURE's 256-bit-only cipher list, or drop the remaining TLS 1.2 CBC suites. Not public.
-    - Not tested by us: every `openssl enc`, `openssl speed`, `cryptsetup` and `gpg` step on this page (the container image used for verification has none of these commands), and anything in a VM booted with `fips=1`. The cipher bytes, policy files and handshakes were captured; the tool runs were not.
+    - Not tested by us: most `openssl enc` and `openssl speed` steps, the `gpg` steps, and anything in a VM booted with `fips=1`. Lab 4's `cryptsetup` steps and parts of Labs 3 and 5 ran on a Rocky 10.3 VM on 2026-12-07; each lab's Tested on line says which.
 
 ## Go deeper
 

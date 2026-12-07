@@ -720,7 +720,7 @@ modinfo -F signer agentmod  # (3)!
     - **Status** Tested partly
     - **Time** about 30 minutes
     - **Hardware** any Rocky 10 VM; the disk image from module 61 Lab 4 if you kept it
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: steps 1, 3 and 7 were run (step 1 for a test account); steps 2 and 4 to 6 need a booted VM with `cryptsetup` and a Rocky kernel and are read-along. On a Rocky 10.3 cloud VM on 2026-12-07, step 1 printed `256` and `ENCRYPT_METHOD YESCRYPT` (the cloud user's hash field was `!`, a locked password, so no prefix), `bash` carried one RSA OpenPGP signature from key `6fedfc85`, and `cryptsetup` was not installed
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: steps 1, 3 and 7 were run (step 1 for a test account); steps 2 and 4 to 6 need a booted VM with `cryptsetup` and a Rocky kernel and are read-along. On a Rocky 10.3 cloud VM on 2026-12-07, step 1 printed `256` and `ENCRYPT_METHOD YESCRYPT` (the cloud user's hash field was `!`, a locked password, so no prefix), `bash` carried one RSA OpenPGP signature from key `6fedfc85`, and `cryptsetup` was not installed. The step 2 values come from module 61 Lab 4, run on a Rocky 10.3 VM on 2026-12-07
     - **Promise** [[promise:secrecy]] [[promise:integrity]] [[promise:authenticity]] [[promise:agreement]]
 
     **Goal:** Walk every door of your own house and write down what each one uses today.
@@ -745,7 +745,7 @@ modinfo -F signer agentmod  # (3)!
         sudo cryptsetup luksDump "$LOOP" | grep -E 'cipher:|Key:|PBKDF:'
         ```
 
-        Look for `cipher: aes-xts-plain64`, `Key: 512 bits` and `PBKDF: argon2id`.
+        Look for `cipher: aes-xts-plain64`, `Key: 512 bits` and `PBKDF: argon2id`. That is what module 61 Lab 4 printed on a Rocky 10.3 VM on 2026-12-07, after `sudo dnf install cryptsetup` (the cloud image does not ship it). The same dump showed `Time cost: 4` and `Memory: 676436` (KiB) on a 4 GB VM; the memory figure scales with the machine.
 
     3. The packages:
 
@@ -833,10 +833,10 @@ RSA/SHA256, Wed May 21 13:19:52 2025, Key ID 5b106c736fedfc85
 !!! lab "Lab 69.2: DNSSEC is signing, not secrecy"
 
     - **Tier** A: one Rocky 10 VM with internet access
-    - **Status** Read-along
+    - **Status** Tested
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM that can reach public DNS
-    - **Tested on** not run for this page (checked 2026-12-06): our capture container had no network and no `bind-utils`; the tokens to look for come from the BIND documentation
+    - **Tested on** Rocky 10.3 cloud VM, 2026-12-07: steps 2 to 5 ran as shown, with `bind-utils` installed
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Watch a DNSSEC validation succeed, see that the answer was never hidden, and find out whether your own resolver validates.
@@ -849,35 +849,55 @@ RSA/SHA256, Wed May 21 13:19:52 2025, Key ID 5b106c736fedfc85
 
     2. Let `delv` validate a zone that is known to be signed:
 
-        ```bash
-        delv isc.org A
+        ```console
+        $ delv isc.org A | head -4
+        ; fully validated
+        isc.org.		300	IN	A	151.101.131.42
+        isc.org.		300	IN	A	151.101.195.42
+        isc.org.		300	IN	A	151.101.67.42
         ```
 
-        Look for a line `; fully validated` above the answer. `delv` validates by itself, with its own copy of the root key, whatever your resolver does.
+        `delv` validates by itself, with its own copy of the root key, whatever your resolver does. The addresses you see will differ.
 
-    3. Look at the signing key's algorithm number, the third field:
+    3. Look at the signing keys. The first field is the flags (256 is a zone-signing key, 257 a key-signing key) and the second is the algorithm:
 
-        ```bash
-        dig +short isc.org DNSKEY | awk '{print $1, $2, $3}' | sort -u
+        ```console
+        $ dig isc.org DNSKEY +short | awk '{print $1, $3}' | sort | uniq -c
+              1 256 13
+              1 257 13
         ```
 
-        Algorithm 13 is `ECDSAP256SHA256`, 8 is `RSASHA256`, 15 is `ED25519`. Compare with the disabled list in `bind.config`: under FUTURE, 13 would be distrusted.
+        Algorithm 13 is `ECDSAP256SHA256` (ECDSA P-256 with SHA-256), 8 is `RSASHA256`, 15 is `ED25519`. Compare with the disabled list in `bind.config`: under FUTURE, 13 would be distrusted.
 
     4. Now ask whether your resolver validated for you:
 
-        ```bash
-        grep nameserver /etc/resolv.conf
-        dig +dnssec isc.org A | grep flags
+        ```console
+        $ dig +dnssec isc.org A | grep -E 'flags:|RRSIG'
+        ;; flags: qr rd ra; QUERY: 1, ANSWER: 5, AUTHORITY: 0, ADDITIONAL: 1
+        ; EDNS: version: 0, flags: do; udp: 1232
+        isc.org.		300	IN	RRSIG	A 13 2 300 20261218041327 20261204041125 27566 isc.org. lLprMXLK...
         ```
 
-        If the `flags:` line includes `ad`, the resolver in `resolv.conf` claims it validated. That one bit crossed an unprotected network path, and your host did not check anything itself.
+        The signature came back (the `RRSIG` line, algorithm 13), but the header flags are `qr rd ra` with no `ad`. The resolver on our VM's network passed the signature along and did not claim to have validated it, so the host had no validation result at all. That is why `delv` matters. If your `flags:` line does include `ad`, the resolver in `resolv.conf` claims it validated. That one bit crossed an unprotected network path, and your host did not check anything itself.
 
-    5. Try a domain you use at work. If `delv` prints `; unsigned answer`, that zone is not signed.
+    5. Try a zone that is not signed, and one that is signed badly on purpose:
+
+        ```console
+        $ delv rockylinux.org SOA | head -2
+        ; unsigned answer
+        rockylinux.org.		1800	IN	SOA	liv.ns.cloudflare.com. dns.cloudflare.com. ...
+        $ dig dnssec-failed.org A | grep status
+        ;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 30845
+        $ delv dnssec-failed.org A
+        ;; resolution failed: failure
+        ```
+
+        `rockylinux.org` was not DNSSEC-signed when we ran this, so there is nothing to validate. `dnssec-failed.org` is signed with a broken chain on purpose. The upstream resolver answered `SERVFAIL` and `delv` refused it too. That SERVFAIL hints the upstream does some checking even though it never sets `ad`; your host cannot tell either way, which is the point. Try a domain you use at work the same way.
 
     **Check your work:** step 2 printed `; fully validated`, and the answer itself was plain text on your screen, just as it was on the wire.
 
     ??? success "What just happened?"
-        DNSSEC gave you proof of origin for whoever validates. Nobody encrypted anything. A default Rocky host leaves validation to its upstream resolver. At most it gets that resolver's `ad` bit, and the system resolver library ignores even that unless `resolv.conf` has `options trust-ad`. Only a local validating resolver, or a tool like `delv`, checks the signatures on your machine.
+        DNSSEC gave you proof of origin for whoever validates. Nobody encrypted anything. A default Rocky host leaves validation to its upstream resolver. At most it gets that resolver's `ad` bit (ours did not even set it), and the system resolver library ignores even that unless `resolv.conf` has `options trust-ad`. Only a local validating resolver, or a tool like `delv`, checks the signatures on your machine.
 
     **Clean up:** `sudo dnf -y remove bind-utils` if you do not want to keep it.
 
@@ -893,7 +913,7 @@ RSA/SHA256, Wed May 21 13:19:52 2025, Key ID 5b106c736fedfc85
     **Goal:** Prove that `update-crypto-policies --set` changes what programs will use, not what is already stored.
 
     !!! warning "FUTURE can lock out old SSH clients"
-        Under FUTURE, sshd accepts only the three ML-KEM hybrid key exchanges and RSA keys of 3072 bits or more, so a client that offers no hybrid, or logs in with a 2048-bit RSA key, is refused. `update-crypto-policies --set` restarts nothing: it prints a note that policies apply when programs start. sshd picks up FUTURE only if it restarts or the VM reboots, so do neither until step 5 is done. Run this lab from the console, or keep your existing session open.
+        Under FUTURE, sshd accepts only the three ML-KEM hybrid key exchanges and RSA keys of 3072 bits or more, so a client that offers no hybrid, or logs in with a 2048-bit RSA key, is refused. `update-crypto-policies --set` runs `/usr/share/crypto-policies/reload-cmds.sh`, which restarts sshd if it is running (and ipsec and BIND). So sshd picks up FUTURE the moment step 4 runs. Existing sessions stay up, but new logins from old clients fail until step 5 switches back. Run this lab from the console, or keep your existing session open.
 
     1. Make a test account and note its hash prefix and a fingerprint of the hash field:
 
@@ -1060,7 +1080,7 @@ Open the model answers only after you have written your own.
 
     **Reasoning.** FUTURE was set for a test and never reverted. It allows only the hybrid key exchanges and TLS 1.3, so it locks out older peers. It is a valid policy, so nothing warns about it.
 
-    **Fix.** `sudo update-crypto-policies --set DEFAULT`, then restart sshd and the TLS services (or reboot). DEFAULT already uses the hybrids first. If someone needs FUTURE, that is a decision with an owner, not a leftover.
+    **Fix.** `sudo update-crypto-policies --set DEFAULT`. That restarts a running sshd for you; restart the TLS services such as httpd yourself (or reboot). DEFAULT already uses the hybrids first. If someone needs FUTURE, that is a decision with an owner, not a leftover.
 
     **Check.** `--show` prints `DEFAULT`; the monitoring host connects and `ssh -v` from it names `mlkem768x25519-sha256` or its best classical choice.
 

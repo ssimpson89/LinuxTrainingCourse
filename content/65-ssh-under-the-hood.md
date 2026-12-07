@@ -372,14 +372,23 @@ The server and the client do opposite things. On the **server**, the policy incl
 
 `/etc/ssh/sshd_config` starts with `Include /etc/ssh/sshd_config.d/*.conf`. sshd reads those files in name order and keeps the **first** value it meets for most keywords. A crypto keyword in `10-mine.conf` is read before the policy and wins. The same keyword in `60-mine.conf` comes after it and is silently ignored.
 
-On a Rocky 10 server, look for yourself. These two files are not in the container image we used, so we show what to look for rather than output.
+On a Rocky 10 server, look for yourself. This is a Rocky 10.3 cloud VM on 2026-12-07:
+
+```console
+$ sudo ls /etc/ssh/sshd_config.d/
+40-redhat-crypto-policies.conf
+50-cloud-init.conf
+50-redhat.conf
+```
+
+cloud-init added its own `50-` file; a non-cloud install has only the other two. Now read the crypto one:
 
 ```bash
 sudo ls -l /etc/ssh/sshd_config.d/  # (1)!
 sudo cat /etc/ssh/sshd_config.d/40-redhat-crypto-policies.conf  # (2)!
 ```
 
-1. Look for `40-redhat-crypto-policies.conf` and `50-redhat.conf`, owned by root with mode `-rw-------`. The directory itself is `0700`. An installer may add a file such as `01-permitrootlogin.conf`.
+1. Look for files owned by root with mode `-rw-------`. The directory itself is `0700`. An installer may add a file such as `01-permitrootlogin.conf`.
 2. Look for one active line, `Include /etc/crypto-policies/back-ends/opensshserver.config`, and a comment warning that crypto changes in this or later files have no effect.
 
 Use the decision tree when a setting "does nothing".
@@ -454,7 +463,7 @@ $ grep -c -i chacha20 /etc/crypto-policies/back-ends/opensslcnf.config /etc/cryp
 /etc/crypto-policies/back-ends/gnutls.config:1
 ```
 
-ChaCha20 left both SSH files and the libssh file, and stayed in the OpenSSL and GnuTLS files, so TLS is untouched. Module 63 showed that `update-crypto-policies --set` restarts sshd for you; anything else that uses SSH needs a restart of its own. [Module 33](33-tls-and-crypto-policies.md#subpolicies-and-custom-modules) has the full `.pmod` grammar.
+ChaCha20 left both SSH files and the libssh file, and stayed in the OpenSSL and GnuTLS files, so TLS is untouched. Module 63 showed that `update-crypto-policies --set` restarts sshd for you, through `reload-cmds.sh`. On a Rocky 10.3 VM on 2026-12-07 we watched it happen: sshd's `MainPID` went from 1091 to 5213 across this `--set`, and `sshd -T` then listed the four ciphers without ChaCha20. Anything else that uses SSH needs a restart of its own. [Module 33](33-tls-and-crypto-policies.md#subpolicies-and-custom-modules) has the full `.pmod` grammar.
 
 <!-- ev: m65cap pmod.sh (custom SSH-NO-CHACHA.pmod, update-crypto-policies --set, grep of back-ends) | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
 !!! evidence "Observed: an SSH-scoped subpolicy changes the SSH back-ends and nothing else"
@@ -1043,10 +1052,10 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 !!! lab "Lab 2: The ignored cipher line"
 
     - **Tier** A: one Rocky 10 VM, sudo, console access in case you lock sshd
-    - **Status** Read-along
+    - **Status** Tested
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** not run for this page: the container image has no sshd. The SSH-scoped subpolicy in the extension step was captured on Rocky 10.3, 2026-12-06
+    - **Tested on** Rocky 10.3 cloud VM, 2026-12-07, as root: all three steps and the clean up ran as shown. The subpolicy file was first captured in a Rocky 10.3 container, 2026-12-06
     - **Promise** [[promise:secrecy]]
 
     **Goal:** Watch a late drop-in get ignored and an early one win, then do it properly with a subpolicy.
@@ -1059,7 +1068,7 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         sudo sshd -t && sudo sshd -T | grep '^ciphers '  # (1)!
         ```
 
-        1. `sshd -t` checks syntax. The `ciphers` line still shows the policy's list, starting `aes256-gcm@openssh.com`.
+        1. `sshd -t` checks syntax. The `ciphers` line still shows the policy's list. Our run: `ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr,aes128-gcm@openssh.com,aes128-ctr`. The `aes256-ctr` line was ignored.
 
     2. Rename it so it sorts first, and test again:
 
@@ -1070,33 +1079,56 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 
         1. Now `ciphers aes256-ctr`. `sshd -T` reads the files fresh; the running daemon would need a reload to use it.
 
-    3. Extension: remove the drop-in with `sudo rm /etc/ssh/sshd_config.d/10-test.conf` and get the same kind of change from the rulebook. Create `/etc/crypto-policies/policies/modules/SSH-NO-CHACHA.pmod` as shown in "The clean way" above, run `sudo update-crypto-policies --set DEFAULT:SSH-NO-CHACHA`, then `sudo sshd -T | grep '^ciphers '`.
+    3. Extension: remove the drop-in with `sudo rm /etc/ssh/sshd_config.d/10-test.conf` and get the same kind of change from the rulebook. Create `/etc/crypto-policies/policies/modules/SSH-NO-CHACHA.pmod` as shown in "The clean way" above, then watch sshd's process ID while you set it:
 
-    **Check your work:** step 1 shows the policy list, step 2 shows only `aes256-ctr`, step 3 shows the policy list without `chacha20-poly1305@openssh.com`.
+        ```console
+        $ systemctl show -p MainPID --value sshd
+        1091
+        $ sudo update-crypto-policies --set DEFAULT:SSH-NO-CHACHA
+        Setting system policy to DEFAULT:SSH-NO-CHACHA
+        Note: System-wide crypto policies are applied on application start-up.
+        It is recommended to restart the system for the change of policies
+        to fully take place.
+        $ systemctl show -p MainPID --value sshd
+        5213
+        $ sudo sshd -T | grep '^ciphers '
+        ciphers aes256-gcm@openssh.com,aes256-ctr,aes128-gcm@openssh.com,aes128-ctr
+        $ cat /usr/share/crypto-policies/reload-cmds.sh
+        systemctl try-reload-or-restart bind.service 2>/dev/null || :
+        systemctl try-restart ipsec.service 2>/dev/null || :
+        systemctl try-restart sshd.service 2>/dev/null || :
+        ```
+
+        The new process ID shows `--set` restarted sshd for you, despite the note. `try-restart` means "only if it is running". BIND, Libreswan and sshd are the only services on that list; httpd, nginx and the rest still need their own restart.
+
+    **Check your work:** step 1 shows the policy list, step 2 shows only `aes256-ctr`, step 3 shows a new sshd process ID and the policy list without `chacha20-poly1305@openssh.com`.
 
     ??? success "What just happened?"
         sshd keeps the first value. The `40-` drop-in includes the policy, so only earlier files and the policy itself can change crypto lists. The subpolicy changed the rulebook for every SSH program at once.
 
-    **Clean up:** `sudo rm -f /etc/ssh/sshd_config.d/10-test.conf /etc/ssh/sshd_config.d/60-test.conf`; `sudo update-crypto-policies --set DEFAULT`; `sudo rm /etc/crypto-policies/policies/modules/SSH-NO-CHACHA.pmod`; `sudo systemctl reload sshd`; confirm with `sudo sshd -T | grep '^ciphers '`.
+    **Clean up:** `sudo rm -f /etc/ssh/sshd_config.d/10-test.conf /etc/ssh/sshd_config.d/60-test.conf`; `sudo update-crypto-policies --set DEFAULT`; `sudo rm /etc/crypto-policies/policies/modules/SSH-NO-CHACHA.pmod`; `sudo systemctl reload sshd`; confirm with `sudo sshd -T | grep '^ciphers '`. On our VM it printed the full list again, with `chacha20-poly1305@openssh.com` second.
 
 !!! lab "Lab 3: Host key changed"
 
     - **Tier** B: two Rocky 10 VMs, `vm1` (client) and `vm2` (server), console access to `vm2`
-    - **Status** Read-along
+    - **Status** Tested
     - **Time** about 20 minutes
     - **Hardware** two VMs on one network
-    - **Tested on** not run for this page: the container image has no OpenSSH. The fingerprint arithmetic was checked on Rocky 10.3, 2026-12-06
+    - **Tested on** two Rocky 10.3 cloud VMs, 2026-12-07, as root: every step ran; the output below is from that run, trimmed
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Trigger the "host identification has changed" warning on purpose and resolve it the safe way.
 
     1. On `vm2`'s console, record the true fingerprints:
 
-        ```bash
-        for f in /etc/ssh/ssh_host_*_key.pub; do sudo ssh-keygen -lf "$f"; done
+        ```console
+        $ for f in /etc/ssh/ssh_host_*_key.pub; do sudo ssh-keygen -lf "$f"; done
+        256 SHA256:73o2VBA+IK6QBqga2gkNFML4LCN9LM4vpyomH+wNJ68 root@crypto-lab-952 (ECDSA)
+        256 SHA256:ZLelpZQWAC0Mbr33oD204GLobOxRUl9eO8Z48vIhkqs root@crypto-lab-952 (ED25519)
+        3072 SHA256:wa7iVN/Vc5hAUMRKCiC3K4ieb3Sb1wJqnbsMBmwjVmE root@crypto-lab-952 (RSA)
         ```
 
-    2. On `vm1`, run `ssh vm2` once and compare the prompt's fingerprint with step 1 before you type `yes`. Note which key type it names. Then, on `vm2`, replace the host keys, as a reinstall would:
+    2. On `vm1`, run `ssh vm2` once and compare the prompt's fingerprint with step 1 before you type `yes`. Note which key type it names. Ours ended with `Warning: Permanently added 'vm2' (ED25519) to the list of known hosts.`: a Rocky 10.3 client stores the server's `ssh-ed25519` key. Then, on `vm2`, replace the host keys, as a reinstall would:
 
         ```bash
         sudo rm /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
@@ -1106,10 +1138,28 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         for f in /etc/ssh/ssh_host_*_key.pub; do sudo ssh-keygen -lf "$f"; done
         ```
 
-        1. Creates every missing default host key type. Rocky's `sshd-keygen@` units do the same at first boot.
-        2. Gives the new files the SELinux label sshd expects, in case they were created with the wrong one.
+        1. Creates every missing default host key type. Ours printed `ssh-keygen: generating new host keys: RSA ECDSA ED25519`. Rocky's `sshd-keygen@` units do the same at first boot.
+        2. Gives the new files the SELinux label sshd expects. This is not optional: on our VM it printed six lines like `Relabeled /etc/ssh/ssh_host_ed25519_key from unconfined_u:object_r:etc_t:s0 to unconfined_u:object_r:sshd_key_t:s0`. Keys made by hand from a shell get `etc_t`, the wrong label.
 
-    3. On `vm1`, run `ssh vm2` and read the banner. Then resolve it:
+    3. On `vm1`, run `ssh vm2` and read the banner. Ours, trimmed:
+
+        ```text
+        @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+        @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+        @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+        IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!
+        Someone could be eavesdropping on you right now (man-in-the-middle attack)!
+        It is also possible that a host key has just been changed.
+        The fingerprint for the ED25519 key sent by the remote host is
+        SHA256:ZpkN4DZizEEo1eNQN8cPUkmegTm/8wS9Unx2uFawQUc.
+        Please contact your system administrator.
+        Add correct host key in /root/.ssh/known_hosts to get rid of this message.
+        Offending ED25519 key in /root/.ssh/known_hosts:1
+        Host key for vm2 has changed and you have requested strict checking.
+        Host key verification failed.
+        ```
+
+        Then resolve it:
 
         ```bash
         ssh-keygen -F vm2  # (1)!
@@ -1118,11 +1168,11 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         ssh vm2 true
         ```
 
-        1. The old entry and its line number.
-        2. The new keys as fingerprints. Compare them with step 2's console output, not with each other.
-        3. Removes the old entry. `known_hosts.old` keeps a backup.
+        1. The old entry and its line number: `# Host vm2 found: line 1`.
+        2. The new keys as fingerprints. Ours: `256 SHA256:zI1og7sh... vm2 (ECDSA)` and `256 SHA256:ZpkN4DZi... vm2 (ED25519)`. Compare them with step 2's console output, not with each other.
+        3. Removes the old entry. Ours printed `/root/.ssh/known_hosts updated.` and `Original contents retained as /root/.ssh/known_hosts.old`.
 
-    **Check your work:** the fingerprints from `ssh-keyscan` match `vm2`'s console output from step 2. After `ssh-keygen -R`, `ssh vm2 true` asks once, and the next run is silent.
+    **Check your work:** the fingerprints from `ssh-keyscan` match `vm2`'s console output from step 2. After `ssh-keygen -R`, `ssh vm2 true` asks once (or, with `accept-new`, prints `Permanently added`), and the next run is silent. Both exited 0 on our VMs.
 
     ??? success "What just happened?"
         You played both the rebuild and the careful admin. The client cannot tell a rebuild from an attack; only a fingerprint fetched through another channel can. That is the unknown box of this module.
@@ -1132,10 +1182,10 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 !!! lab "Lab 4: A user CA"
 
     - **Tier** A: one Rocky 10 VM, sudo, console access
-    - **Status** Read-along
+    - **Status** Tested
     - **Time** about 25 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** not run for this page: the container image has no `ssh-keygen` or sshd
+    - **Tested on** Rocky 10.3 cloud VM, 2026-12-07, as root: every step ran. We signed the principal `root` instead of `$USER`, and connected with `-o BatchMode=yes` so a fallback to a password could not hide a failure
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Log in with a certificate and no `authorized_keys` entry.
@@ -1153,6 +1203,30 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         1. No passphrase, lab only. A real CA key is protected and kept offline.
         2. Look for `user certificate`, your login under `Principals:`, and a `Valid:` window of one day.
 
+        Our run, as root (trimmed):
+
+        ```text
+        Signed user key /root/.ssh/id_ed25519-cert.pub: id "root@lab" serial 0 for root valid from 2026-12-07T15:16:00 to 2026-12-08T15:17:45
+        /root/.ssh/id_ed25519-cert.pub:
+                Type: ssh-ed25519-cert-v01@openssh.com user certificate
+                Public key: ED25519-CERT SHA256:ZNmd23yXkg0uNTXpvTP+tKin8PnwDQ8o5XX2arJh/mw
+                Signing CA: ED25519 SHA256:LGtNuTSMesNvQrH7/PMlnT9e7rWpI72hZw6UCqzYIkc (using ssh-ed25519)
+                Key ID: "root@lab"
+                Serial: 0
+                Valid: from 2026-12-07T15:16:00 to 2026-12-08T15:17:45
+                Principals: 
+                        root
+                Critical Options: (none)
+                Extensions: 
+                        permit-X11-forwarding
+                        permit-agent-forwarding
+                        permit-port-forwarding
+                        permit-pty
+                        permit-user-rc
+        ```
+
+        The window starts a minute or two in the past on purpose, so a slightly slow server clock does not reject a fresh certificate.
+
     2. Tell sshd to trust the CA:
 
         ```bash
@@ -1169,19 +1243,25 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         ssh -v localhost true 2>&1 | grep -E 'ED25519-CERT|Authenticated to'  # (1)!
         ```
 
-        1. Look for a line offering an `ED25519-CERT` key and a line `Authenticated to localhost` using `publickey`.
+        1. Look for a line offering an `ED25519-CERT` key and a line `Authenticated to localhost` using `publickey`. Ours:
 
-    **Check your work:** the login succeeds with no `authorized_keys` file. `sudo sshd -T | grep '^trustedusercakeys '` names `/etc/ssh/user_ca.pub`.
+            ```text
+            debug1: Offering public key: /root/.ssh/id_ed25519 ED25519-CERT SHA256:ZNmd23yXkg0uNTXpvTP+tKin8PnwDQ8o5XX2arJh/mw
+            debug1: Server accepts key: /root/.ssh/id_ed25519 ED25519-CERT SHA256:ZNmd23yXkg0uNTXpvTP+tKin8PnwDQ8o5XX2arJh/mw
+            Authenticated to localhost ([::1]:22) using "publickey".
+            ```
+
+    **Check your work:** the login succeeds with no `authorized_keys` file. `sudo sshd -T | grep '^trustedusercakeys '` prints `trustedusercakeys /etc/ssh/user_ca.pub`.
 
     **Clean up:** `[ -f ~/.ssh/authorized_keys.lab65 ] && mv ~/.ssh/authorized_keys.lab65 ~/.ssh/authorized_keys`; `sudo rm /etc/ssh/sshd_config.d/20-user-ca.conf /etc/ssh/user_ca.pub`; `sudo systemctl reload sshd`; `rm -r ~/lab65 ~/.ssh/id_ed25519-cert.pub`.
 
 !!! lab "Lab 5: Use an agent safely"
 
     - **Tier** B: two Rocky 10 VMs (`jump` and `target`), or one VM used as both
-    - **Status** Read-along
+    - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VMs
-    - **Tested on** not run for this page: the container image has no OpenSSH. On a Rocky 10.3 VM on 2026-12-07, `systemctl is-enabled ssh-agent.socket` (system scope, no `--user`) printed `not-found`; the per-user unit in step 1 was not checked
+    - **Tested on** Rocky 10.3 cloud VM, 2026-12-07, as root: the unit files were listed, and step 2 ran with a private agent from `eval $(ssh-agent -s)` and a 300-second limit. `systemctl --user` in step 1 and the jump host in step 3 were not run
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Run an agent with a time limit, then reach a second host through a jump host without forwarding the agent.
@@ -1195,7 +1275,7 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         ```
 
         1. If this prints a path, an agent is already running (a desktop session often has one). Skip the next two lines.
-        2. Rocky's packaged per-user agent, started on first use.
+        2. Rocky's packaged per-user agent, started on first use. `rpm -ql openssh-clients` lists `/usr/lib/systemd/user/ssh-agent.socket` and `ssh-agent.service`. On our VM `systemctl --global is-enabled ssh-agent.socket ssh-agent.service` printed `disabled` and `indirect`: nothing starts it until you enable the socket. Without a user session (a bare `su` or `sudo -i` shell), use `eval $(ssh-agent -s)` instead.
 
     2. Load a key for one hour and list it:
 
@@ -1203,6 +1283,8 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         ssh-add -t 1h ~/.ssh/id_ed25519
         ssh-add -l
         ```
+
+        Our run used `-t 300` and printed `Identity added: /root/.ssh/id_ed25519 (root@crypto-lab-951)`, `Lifetime set to 300 seconds`, then `256 SHA256:ZNmd23yX... root@crypto-lab-951 (ED25519)`.
 
     3. Reach `target` through `jump`, with no forwarding:
 
@@ -1342,7 +1424,7 @@ What do `DEFAULT:NO-PQ` and `FUTURE:NO-PQ` do to SSH key exchange?
 !!! unknown "What nobody outside the project can tell you"
     - The fingerprint a host *should* have. No file, scanner or policy can tell you that. Only a channel you already trust can: the server's console, your inventory system, or a signed host certificate.
     - When Rocky's OpenSSH will offer post-quantum host and user keys. The IETF drafts are not finished and no OpenSSH release has them. Not public.
-    - Not tested by us: every `ssh`, `sshd`, `ssh-keygen`, `ssh-add` and `ssh-keyscan` command on this page (the 10.3 container image has no OpenSSH), which host key type a Rocky 10.3 client stores on first contact with a Rocky 10.3 server, anything on a `fips=1` VM beyond the FIPS box above, a real OpenSSH 10.1 client's warning, and what sshd negotiates under `FUTURE:NO-PQ`. The policy files, the subpolicy, the changelog and the key sizes were captured on Rocky 10.3.
+    - Not tested by us: the `systemctl --user` agent and the jump host in Lab 5, anything on a `fips=1` VM beyond the FIPS box above, a real OpenSSH 10.1 client's warning, and what sshd negotiates under `FUTURE:NO-PQ`. The policy files, the subpolicy, the changelog and the key sizes were captured on Rocky 10.3, and Labs 1 to 4 ran on Rocky 10.3 VMs on 2026-12-07 (a 10.3 client stores the server's `ssh-ed25519` key on first contact).
 
 ## Go deeper
 

@@ -550,7 +550,7 @@ $ sq inspect key-tree.asc | grep -E 'Fingerprint|Public-key algo|Creation time'
     Creation time: 2026-08-11 11:36:18 UTC
 ```
 
-Rocky 10.2 aarch64 container with `sequoia-sq` 1.4.0.1, 2026-11-06. The two certificates share one user ID and are certified only by themselves: nothing in the file ties the second to the first. Your confidence in the second certificate is exactly your confidence in the file that carried it. The Rocky 10.3 image ships the same file, byte for byte (its SHA-256 starts `7f517e9c` on both), so this output still describes it; [the post-quantum section below](#post-quantum-package-signing-ready-to-check-not-yet-used) decodes it again on 10.3 without `sq`.
+Rocky 10.2 aarch64 container with `sequoia-sq` 1.4.0.1, 2026-11-06. `sq` 1.4.0 on a Rocky 10.3 VM printed the same six lines for `/etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-10` on 2026-12-07. The two certificates share one user ID and are certified only by themselves: nothing in the file ties the second to the first. Your confidence in the second certificate is exactly your confidence in the file that carried it. The Rocky 10.3 image ships the same file, byte for byte (its SHA-256 starts `7f517e9c` on both), so this output still describes it; [the post-quantum section below](#post-quantum-package-signing-ready-to-check-not-yet-used) decodes it again on 10.3 without `sq`.
 
 A release engineer wrote in a forum thread about the August 2026 tool breakage that the key was added "in preparation for doing RPM signing with it in a later point release". That is the only public statement of purpose we found. It gives no date and no format.
 

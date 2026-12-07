@@ -895,7 +895,7 @@ We captured both outputs on Rocky 10.3 with the FIPS policy set, not in FIPS mod
 
 **Reasoning.** HMAC-SHA1 is not broken: HMAC does not depend on the collision resistance that SHA-1 lost. But "it is fine" costs more meetings than removing it, and nothing modern needs it.
 
-**Fix.** On Rocky 10.3, `sudo update-crypto-policies --set DEFAULT:NO-HMAC-SHA1`, then `sudo systemctl restart sshd`. Know the blast radius: this module removes HMAC-SHA1 from every library. That includes TLS, IPsec and the two Kerberos enctypes that Active Directory needs. On an AD-joined host use `DEFAULT:NO-HMAC-SHA1:AD-SUPPORT`, in that order. To touch only SSH, use the scoped module from Lab 5.
+**Fix.** On Rocky 10.3, `sudo update-crypto-policies --set DEFAULT:NO-HMAC-SHA1`. That restarts a running sshd for you; restart other daemons yourself. Know the blast radius: this module removes HMAC-SHA1 from every library. That includes TLS, IPsec and the two Kerberos enctypes that Active Directory needs. On an AD-joined host use `DEFAULT:NO-HMAC-SHA1:AD-SUPPORT`, in that order. To touch only SSH, use the scoped module from Lab 5.
 
 **Check.** `sudo sshd -T | grep ^macs` lists no `sha1`. We captured the policy side on 10.3: the `MACs` line loses exactly its two `sha1` entries, GnuTLS and NSS lose HMAC-SHA1 too, and `krb5.config` keeps only the two SHA-2 enctypes.
 
@@ -1029,12 +1029,11 @@ Most policy changes are made for the wrong reason. Walk the tree before you type
 
     **Goal:** Watch the same three lists change as you move from LEGACY to FUTURE and back.
 
-    1. For LEGACY and then FUTURE, switch, restart sshd and record:
+    1. For LEGACY and then FUTURE, switch and record. Each `--set` restarts a running sshd for you, through `reload-cmds.sh`:
 
         ```bash
         for p in LEGACY FUTURE; do
           sudo update-crypto-policies --set "$p"  # (1)!
-          sudo systemctl restart sshd
           echo "== $p"
           sudo sshd -T | grep '^kexalgorithms '  # (2)!
           openssl ciphers -v PROFILE=SYSTEM | wc -l  # (3)!
@@ -1047,7 +1046,7 @@ Most policy changes are made for the wrong reason. Walk the tree before you type
 
     2. You are now on FUTURE. Test the package mirrors: `sudo dnf makecache`. Write down whether it works. On a Rocky 10.3 VM on 2026-12-07 it failed with `[SSL certificate problem: EE certificate key too weak]`. Rocky's mirrors do speak the hybrid, but their certificate has a 2048-bit RSA key, and FUTURE requires at least 3072 bits.
 
-    3. Return with `sudo update-crypto-policies --set DEFAULT` and `sudo systemctl restart sshd`. Record the same two lines (hybrids first, then classical; on our VM `sshd -T` printed `kexalgorithms mlkem768x25519-sha256,mlkem768nistp256-sha256,mlkem1024nistp384-sha384,curve25519-sha256,…`; we counted 53 suites through Python), then run `update-crypto-policies --is-applied`.
+    3. Return with `sudo update-crypto-policies --set DEFAULT`. Record the same two lines (hybrids first, then classical; on our VM `sshd -T` printed `kexalgorithms mlkem768x25519-sha256,mlkem768nistp256-sha256,mlkem1024nistp384-sha384,curve25519-sha256,…`; we counted 53 suites through Python), then run `update-crypto-policies --is-applied`.
 
     **Check your work:** the last command prints "The configured policy is applied", and your notes show three different `kexalgorithms` lines.
 
@@ -1145,16 +1144,16 @@ Most policy changes are made for the wrong reason. Walk the tree before you type
         ```bash
         grep ^MACs /etc/crypto-policies/back-ends/opensshserver.config  # (1)!
         grep -c 'tls-enabled-mac = SHA1' /etc/crypto-policies/back-ends/gnutls.config  # (2)!
-        sudo systemctl restart sshd; sudo sshd -T | grep '^macs '  # (3)!
+        sudo sshd -T | grep '^macs '  # (3)!
         ```
 
         1. We captured: `MACs hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,umac-128@openssh.com,hmac-sha2-512`.
         2. Prints `1`: GnuTLS still allows HMAC-SHA1 for TLS. With the shipped `DEFAULT:NO-HMAC-SHA1` it prints `0`.
-        3. The server's effective list should match the first line, lowercased.
+        3. The server's effective list should match the first line, lowercased. `--set` already restarted sshd.
 
     **Check your work:** no `sha1` in the SSH lines, and GnuTLS still counts `1`. `grep permitted /etc/crypto-policies/back-ends/krb5.config` still lists both `-sha1-96` enctypes, so AD Kerberos is untouched. `update-crypto-policies --check` says the policy matches.
 
-    **Clean up:** `sudo update-crypto-policies --set DEFAULT; sudo rm /etc/crypto-policies/policies/modules/SSH-NO-HMAC-SHA1.pmod; sudo systemctl restart sshd`
+    **Clean up:** `sudo update-crypto-policies --set DEFAULT; sudo rm /etc/crypto-policies/policies/modules/SSH-NO-HMAC-SHA1.pmod`
 
 ## Common pitfalls
 

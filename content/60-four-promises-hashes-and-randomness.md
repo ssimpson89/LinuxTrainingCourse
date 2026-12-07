@@ -757,15 +757,47 @@ The figure has three columns. The project publishes an ISO and a signed CHECKSUM
 ```text title="Example (illustrative)"
 $ sha256sum -c Rocky-10.3-x86_64-boot.iso.CHECKSUM
 Rocky-10.3-x86_64-boot.iso: OK
-$ gpg --verify Rocky-10.3-x86_64-boot.iso.CHECKSUM.asc Rocky-10.3-x86_64-boot.iso.CHECKSUM
-gpg: BAD signature from "…"
 ```
 
 **Reasoning.** A hash proves the ISO matches the CHECKSUM file. It says nothing about who wrote the CHECKSUM file. Whoever could replace the ISO could replace the CHECKSUM file too, and anyone can run `sha256sum`. Integrity against an attacker needs a value the attacker cannot forge: the project's signature over the CHECKSUM file.
 
-**Fix.** Fetch the CHECKSUM file and its `.asc` signature, verify the signature against Rocky's release key whose fingerprint you checked out of band, and only then compare the hash. [Module 47](47-trust-signatures-and-keys.md#how-to-verify-a-fingerprint-out-of-band) shows how to check the fingerprint, and its Lab 2 runs the whole chain.
+**Fix.** Fetch the CHECKSUM file and its `.asc` signature, and verify the signature against Rocky's release key whose fingerprint you checked out of band. Only then compare the hash. On Rocky 10, use `sq` (Sequoia), not `gpg`. The `gpg` 2.4.5 on Rocky 10.3 cannot read the Rocky 10 key file: it stops with `packet(6) with unknown version 6`. Start by looking at the key:
 
-**Check.** `gpg --verify` reports a good signature and the primary key fingerprint matches the one you verified. Then `sha256sum -c` reports OK.
+```console
+$ sq inspect /etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-10
+/etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-10: OpenPGP Certificate.
+
+      Fingerprint: FC226859C0860BF0DDB95B085B106C736FEDFC85
+  Public-key algo: RSA
+  Public-key size: 4096 bits
+    Creation time: 2025-05-19 07:45:45 UTC
+        Key flags: certification, signing, transport encryption, data-at-rest encryption
+
+           UserID: Release Engineering (Rocky Linux 10) <releng@rockylinux.org>
+
+Note: There is another block of armored OpenPGP data.
+Note: This is a non-standard extension to OpenPGP.
+
+/etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-10: OpenPGP Certificate.
+
+      Fingerprint: E33684D42EBBA43FCB7D2CC3C0F472FC3280EB2F3A6F3850C23212DBECF449E0
+  Public-key algo: ML-DSA-87+Ed448
+    Creation time: 2026-08-11 11:36:18 UTC
+        Key flags: certification, signing
+
+           UserID: Release Engineering (Rocky Linux 10) <releng@rockylinux.org>
+```
+
+That was `sq` 1.4.0 on a Rocky 10.3 VM, 2026-12-07. The file holds two certificates: the RSA 4096 key with a 40-digit fingerprint, and a post-quantum ML-DSA-87+Ed448 key with a 64-digit (version 6) fingerprint. The second one is what trips `gpg`. Then verify the CHECKSUM file:
+
+```bash
+sq verify --signer-file /etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-10 \
+  --signature-file Rocky-10.3-x86_64-boot.iso.CHECKSUM.asc Rocky-10.3-x86_64-boot.iso.CHECKSUM
+```
+
+Look for a line saying the signature is good and naming one of the two fingerprints above, and an exit status of 0. A tampered CHECKSUM file gives an error and a non-zero exit status. We did not capture this command's output; check `sq verify --help` if your `sq` spells the options differently. [Module 47](47-trust-signatures-and-keys.md#how-to-verify-a-fingerprint-out-of-band) shows how to check the fingerprint out of band, and its Lab 2 runs the whole chain.
+
+**Check.** `sq verify` reports a good signature, exits 0, and the fingerprint matches the one you verified. Then `sha256sum -c` reports OK.
 
 ### A fresh Rocky 10 account has a $6$ hash
 

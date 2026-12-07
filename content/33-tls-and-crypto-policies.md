@@ -438,7 +438,7 @@ Captured in a Rocky 10.3 container on 2026-12-06. On a real VM each mode string 
 !!! warning "FUTURE on Rocky 10.2+ can break dnf"
     Since Rocky 10.2, `FUTURE` allows **only TLS 1.3 with hybrid ML-KEM** key exchange (in 10.1 the hybrids are merely preferred). Any server that doesn't offer `X25519MLKEM768` or a sibling hybrid (many APIs and appliances today) can no longer complete a handshake. The error is a bare `handshake failure` that never mentions post-quantum. FUTURE also rejects every server whose certificate uses an RSA key shorter than 3072 bits, and that is what breaks `dnf`. On a Rocky 10.3 VM on 2026-12-07, Rocky's mirrors negotiated `X25519MLKEM768` under DEFAULT, but under FUTURE `dnf makecache` failed with `Curl error (60): ... [SSL certificate problem: EE certificate key too weak]`, because the mirrors' certificate is RSA-2048. Test your real dependencies before switching a production host to FUTURE. [Post-quantum TLS on Rocky 10](#post-quantum-tls-on-rocky-10) below has the captured error.
 
-That note matters: libraries read the policy **when a program starts**. A running httpd keeps the old policy until it restarts. Either restart the affected services or reboot.
+That note matters: libraries read the policy **when a program starts**. A running httpd keeps the old policy until it restarts. `--set` restarts sshd, Libreswan and BIND for you if they run (through `/usr/share/crypto-policies/reload-cmds.sh`); restart the rest yourself, or reboot.
 
 !!! version "Rocky 9 vs 10"
     Rocky 10 removed the `fips-mode-setup` tool: FIPS mode is best chosen at install time (`fips=1` on the installer's kernel command line). Adding `fips=1` later works, but may not count as a validated configuration. Rocky 10's `DEFAULT` also dropped **TLS RSA key exchange** (the `TLS_RSA_WITH_*` cipher suites without forward secrecy), which Rocky 9's DEFAULT still allowed. An old Java client or appliance that only speaks those suites connects to a Rocky 9 server and fails against Rocky 10 with `handshake failure`. The subpolicy list changed too (next section).
@@ -1322,7 +1322,7 @@ pkcs11:id=%9E%42%…;type=cert
     `-k` (`--insecure`) disables certificate and hostname verification. It hides exactly the bugs your users will hit. Test with the real trust store, or with `--cacert` pointing at your CA.
 
 !!! pitfall "Forgetting to restart after a policy change"
-    `update-crypto-policies --set` changes files, not running processes. Long-running daemons keep the old policy until restart. After a policy change, reboot or restart every TLS and SSH service.
+    `update-crypto-policies --set` changes files, not running processes. Long-running daemons keep the old policy until restart. `--set` restarts only sshd, Libreswan and BIND for you. After a policy change, reboot or restart every other TLS service.
 
 !!! pitfall "Using the CN instead of SAN"
     Modern clients ignore the Common Name for hostname checks. A certificate without a SAN fails everywhere, even if the CN is perfect.

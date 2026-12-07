@@ -1126,7 +1126,7 @@ A checklist you can copy into a ticket:
     - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM; internet to install `sequoia-sq`
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the key file, `rpm -q gpg-pubkey` and the signature census were captured; `sq inspect` is read-along, because the package is not in the image. On a Rocky 10.3 cloud VM on 2026-12-07, `/usr/bin/sq` was already installed, but `sq inspect` was not run; that VM had only `gpg-pubkey-6fedfc85` imported, and `bash` carried one RSA signature
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the key file, `rpm -q gpg-pubkey` and the signature census were captured; `sq inspect` could not run there, because the package is not in the image. On a Rocky 10.3 cloud VM on 2026-12-07, `sq` 1.4.0 was already installed and step 2 ran (output below); that VM had only `gpg-pubkey-6fedfc85` imported, and `bash` carried one RSA signature
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Show, with dates, that the post-quantum package key is on your machine and not yet used.
@@ -1146,6 +1146,19 @@ A checklist you can copy into a ticket:
         sq inspect /etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-10 | grep -E 'Fingerprint|Public-key algo|Creation time'
         ```
 
+        Our VM printed:
+
+        ```text
+              Fingerprint: FC226859C0860BF0DDB95B085B106C736FEDFC85
+          Public-key algo: RSA
+            Creation time: 2025-05-19 07:45:45 UTC
+              Fingerprint: E33684D42EBBA43FCB7D2CC3C0F472FC3280EB2F3A6F3850C23212DBECF449E0
+          Public-key algo: ML-DSA-87+Ed448
+            Creation time: 2026-08-11 11:36:18 UTC
+        ```
+
+        Without the `grep`, `sq` also warns `There is another block of armored OpenPGP data` and `This is a non-standard extension to OpenPGP`: two armored blocks in one file is Rocky's choice, not the standard. The `gpg` 2.4.5 on Rocky 10.3 cannot read this file at all (`packet(6) with unknown version 6`), which is why this lab uses `sq`.
+
     3. Count the signatures on packages:
 
         ```bash
@@ -1153,7 +1166,7 @@ A checklist you can copy into a ticket:
         rpm -q --qf '%{NAME}: %{RSAHEADER:pgpsig}\n' bash openssl-libs crypto-policies
         ```
 
-    **Check your work:** on Rocky 10.3 we saw the `rocky-gpg-keys` package, `2` blocks, and two `gpg-pubkey` entries, `6fedfc85` and `2ebba43f`. `sq inspect` should show one RSA certificate and one ML-DSA-87 plus Ed448 certificate. Step 3 printed `1`, and each package line read `RSA/SHA256, …, Key ID 5b106c736fedfc85`. Our cloud VM differed: only `gpg-pubkey-6fedfc85` (`Release Engineering (Rocky Linux 10)`) was imported, so check yours rather than assume two. If `sq` is already present (it was on our cloud VM), skip the install. A `2` in step 3, or a non-RSA line, would mean post-quantum signing has started: date it. As of 2026-12-07 it had not.
+    **Check your work:** on Rocky 10.3 we saw the `rocky-gpg-keys` package, `2` blocks, and two `gpg-pubkey` entries, `6fedfc85` and `2ebba43f`. `sq inspect` showed one RSA 4096 certificate and one ML-DSA-87 plus Ed448 certificate. Step 3 printed `1`, and each package line read `RSA/SHA256, …, Key ID 5b106c736fedfc85`. Our cloud VM differed: only `gpg-pubkey-6fedfc85` (`Release Engineering (Rocky Linux 10)`) was imported, so check yours rather than assume two. If `sq` is already present (it was on our cloud VM), skip the install. A `2` in step 3, or a non-RSA line, would mean post-quantum signing has started: date it. As of 2026-12-07 it had not.
 
     ??? success "What just happened?"
         The verify side is ready: the key is shipped, imported, and allowed by the policy. The sign side has not started. That gap is the module's unknown box.

@@ -1062,7 +1062,7 @@ The directory name must include the port: `registry.lab` alone would not match.
     - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the `curl` and probe errors were captured against a Python TLS server; the `s_client` lines were not
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the `curl` and probe errors were captured against a Python TLS server. On a Rocky 10.3 VM on 2026-12-07, as root, the step 1 checks ran against `s_server` with a wrong `-servername` and with `-verify_hostname other.example`, and curl ran against `https://localhost:4433/`; the results are in the notes
     - **Promise** [[promise:authenticity]]
 
     **Goal:** See `s_client` accept the wrong name, then see every other client refuse it.
@@ -1075,8 +1075,8 @@ The directory name must include the port: `registry.lab` alone would not match.
         openssl s_client -connect wrong.lab.example:4433 -CAfile ca.crt -verify_hostname wrong.lab.example </dev/null 2>/dev/null | grep 'Verify return'  # (2)!
         ```
 
-        1. Look for `Verify return code: 0 (ok)`. No name was checked.
-        2. Look for code 62, the hostname mismatch code.
+        1. Look for `Verify return code: 0 (ok)`. No name was checked. On our VM, even a wrong `-servername` still gave `0 (ok)`: `-servername` only chooses what to ask for, it checks nothing.
+        2. On our VM: `verify error:num=62:hostname mismatch`, then `Verify return code: 62 (hostname mismatch)`. With the right name it went back to `0 (ok)`.
 
     2. Ask curl and the probe:
 
@@ -1086,7 +1086,7 @@ The directory name must include the port: `registry.lab` alone would not match.
         python3 hello-peek.py wrong.lab.example 4433 ca.crt 2>&1 | tail -1  # (3)!
         ```
 
-        1. Captured on 10.3: `curl: (60) SSL: no alternative certificate subject name matches target hostname 'wrong.lab.example'`.
+        1. Captured on 10.3: `curl: (60) SSL: no alternative certificate subject name matches target hostname 'wrong.lab.example'`. On the VM, curl to `https://localhost:4433/` failed the same way for `'localhost'`, exit status 60.
         2. `--resolve` points a name at an address without touching `/etc/hosts`. Same error, for `api.lab.example`.
         3. Captured on 10.3: `certificate verify failed: Hostname mismatch, certificate is not valid for 'wrong.lab.example'.`
 
@@ -1142,36 +1142,50 @@ The directory name must include the port: `registry.lab` alone would not match.
 !!! lab "Lab 5: Read a certificate like an auditor"
 
     - **Tier** A: one Rocky 10 VM, no root needed
-    - **Status** Read-along
+    - **Status** Tested
     - **Time** about 20 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** not run for this page (checked 2026-12-06): the Rocky 10.3 container image has no `openssl` command; the verify error texts match the codes captured with Python
+    - **Tested on** Rocky 10.3 cloud VM, 2026-12-07, as root: every command ran as shown, on the lab CA and `web.crt` from Lab 1
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Answer the four client checks from a file, without a network.
 
     1. Read the fields that cause most failures:
 
-        ```bash
-        cd ~/tls64
-        openssl x509 -in web.crt -noout -subject -issuer -dates -ext subjectAltName,keyUsage,extendedKeyUsage  # (1)!
-        openssl x509 -in web.crt -noout -ocsp_uri  # (2)!
-        openssl x509 -in web.crt -noout -checkend 2592000; echo "exit status $?"  # (3)!
+        ```console
+        $ cd ~/tls64
+        $ openssl x509 -in web.crt -noout -subject -issuer -dates -ext subjectAltName,keyUsage,extendedKeyUsage
+        subject=CN=web.lab.example
+        issuer=CN=Lab Root CA
+        notBefore=Dec  7 15:17:46 2026 GMT
+        notAfter=Mar  7 15:17:46 2027 GMT
+        X509v3 Subject Alternative Name: 
+            DNS:web.lab.example
+        X509v3 Key Usage: 
+            Digital Signature
+        X509v3 Extended Key Usage: 
+            TLS Web Server Authentication
+        $ openssl x509 -in web.crt -noout -ocsp_uri; echo rc=$?
+        rc=0
+        $ openssl x509 -in web.crt -noout -checkend 2592000; echo "exit status $?"
+        Certificate will not expire
+        exit status 0
         ```
 
-        1. Names, validity, and purpose in one view. Look for `DNS:web.lab.example` under the SAN and `TLS Web Server Authentication` under the EKU.
-        2. Prints nothing for a lab certificate, and for any new Let's Encrypt certificate.
-        3. `Certificate will not expire` and exit status 0 means at least 30 more days. A monitoring script needs only the exit status.
+        The first command gives names, validity and purpose in one view: `DNS:web.lab.example` under the SAN and `TLS Web Server Authentication` under the EKU. `-ocsp_uri` printed nothing and still exited 0, because the certificate has no OCSP URL; any new Let's Encrypt certificate is the same. `Certificate will not expire` with exit status 0 means at least 30 more days, and a monitoring script needs only the exit status.
 
     2. Verify the chain offline, once with the right CA and once with no trust at all:
 
-        ```bash
-        openssl verify -CAfile ca.crt web.crt  # (1)!
-        openssl verify -no-CAfile -no-CApath -no-CAstore web.crt  # (2)!
+        ```console
+        $ openssl verify -CAfile ca.crt web.crt
+        web.crt: OK
+        $ openssl verify -no-CAfile -no-CApath -no-CAstore web.crt
+        CN=web.lab.example
+        error 20 at 0 depth lookup: unable to get local issuer certificate
+        error web.crt: verification failed
         ```
 
-        1. Look for `web.crt: OK`.
-        2. Nothing is trusted, so no chain can be built. Look for `error 20` and `unable to get local issuer certificate`, the same code 20 we captured when a server left out its intermediate.
+        With nothing trusted, no chain can be built. That is `error 20`, the same code we captured when a server left out its intermediate.
 
     **Check your work:** you can say, for `web.crt`, its names, its last valid day, whether it may be used by a server, and which CA file makes it verify.
 
@@ -1180,10 +1194,10 @@ The directory name must include the port: `registry.lab` alone would not match.
 !!! lab "Optional Lab 6: Decrypt your own handshake"
 
     - **Tier** A plus Wireshark on any machine
-    - **Status** Read-along
+    - **Status** Tested partly
     - **Time** about 20 minutes
     - **Hardware** any Rocky 10 VM with `tcpdump`
-    - **Tested on** not run for this page (checked 2026-12-06): no packet capture in the container
+    - **Tested on** Rocky 10.3 cloud VM, 2026-12-07, as root: step 1 ran and wrote a 16-packet capture and a key log. The Wireshark step was not done
     - **Promise** [[promise:secrecy]]
 
     **Goal:** See the encrypted TLS 1.3 handshake become readable with the session keys.
@@ -1196,9 +1210,25 @@ The directory name must include the port: `registry.lab` alone would not match.
         sudo pkill tcpdump
         ```
 
+        Then look at what you have. Our run:
+
+        ```console
+        $ tcpdump -r ~/tls64/hs.pcap -nn 2>/dev/null | wc -l
+        16
+        $ cut -d' ' -f1 ~/tls64/keys.log | sort | uniq -c
+              1 #
+              1 CLIENT_HANDSHAKE_TRAFFIC_SECRET
+              1 CLIENT_TRAFFIC_SECRET_0
+              1 EXPORTER_SECRET
+              1 SERVER_HANDSHAKE_TRAFFIC_SECRET
+              1 SERVER_TRAFFIC_SECRET_0
+        ```
+
+        Those five labels are the TLS 1.3 secrets: two for the handshake, two for application data, one for exporters. The `#` line is a comment. The same `s_client` run reported `Negotiated TLS1.3 group: X25519MLKEM768` and `Verify return code: 0 (ok)`.
+
     2. Open `hs.pcap` in Wireshark, set the TLS protocol's key log file to `keys.log`, and compare the Certificate message with and without the key log.
 
-    **Check your work:** without the key log the server's handshake shows as encrypted records; with it, Wireshark shows the Certificate and CertificateVerify.
+    **Check your work:** `keys.log` holds the five secret labels. Without the key log the server's handshake shows in Wireshark as encrypted records; with it, Wireshark should show the Certificate and CertificateVerify. We did not run the Wireshark step ourselves.
 
     **Clean up:** `shred -u ~/tls64/keys.log; rm -f ~/tls64/hs.pcap`. A key log decrypts everything it covers.
 
@@ -1206,7 +1236,7 @@ The directory name must include the port: `registry.lab` alone would not match.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `s_client` says `0 (ok)`, curl says the name does not match | `s_client` skips the name check | Add `-verify_hostname NAME`; reissue the certificate with the name in its SAN |
+| `s_client` says `0 (ok)`, curl says the name does not match | `s_client` skips the name check, even with a wrong `-servername` | Add `-verify_hostname NAME`; reissue the certificate with the name in its SAN |
 | Works in a browser, `unable to get local issuer certificate` in curl | The server does not send its intermediate; browsers sometimes fetch or cache it | Configure the full chain file on the server |
 | Client time-outs from Rocky 10.1+ only, against one site | A middlebox mishandles the bigger ClientHello | Test with `curl --curves X25519`; fix the path, not the policy |
 | A FUTURE host cannot reach an old server | FUTURE offers only hybrid groups | Upgrade the server, or keep the client on DEFAULT |
@@ -1320,7 +1350,7 @@ Only the key exchange (`X25519MLKEM768`). The certificate signatures are still c
 !!! unknown "What nobody outside the project can tell you"
     - Which middleboxes on your network path mishandle a 1.5 KB ClientHello. Nobody can list them for you; only testing from your own clients, through your own load balancers and inspection boxes, tells you.
     - When public CAs will issue post-quantum certificates, and in which form. Not public, and not decided.
-    - Not tested by us: every `openssl s_client`, `s_server`, `x509` and `verify` command on this page (the 10.3 image has no `openssl` command), anything in FIPS mode beyond the `-groups X25519` refusal, packet captures, and a real 0-RTT exchange. The policy lines, the Python and curl handshakes, the retries, the verification errors, the mTLS purpose check, resumption and the ML-DSA chain were captured.
+    - Not tested by us: some `openssl s_client` and `s_server` steps (each lab's Tested on line says which ran on a Rocky 10.3 VM on 2026-12-07), anything in FIPS mode beyond the `-groups X25519` refusal, Wireshark decryption of a capture, and a real 0-RTT exchange. Lab 5's `x509` and `verify` commands and Lab 6's capture and key log ran on the VM. The policy lines, the Python and curl handshakes, the retries, the verification errors, the mTLS purpose check, resumption and the ML-DSA chain were captured.
 
 ## Go deeper
 
