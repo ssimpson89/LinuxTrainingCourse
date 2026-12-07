@@ -127,7 +127,7 @@ Most real policy work is one of six moves. The right column is the tempting move
 | AD Kerberos needs `aes256-cts-hmac-sha1-96` on a FIPS or FUTURE host | add `:AD-SUPPORT` to the base policy | `LEGACY` |
 | An AD domain that was never migrated still needs RC4 | `DEFAULT:AD-SUPPORT-LEGACY`, temporarily | `AD-SUPPORT`: it adds no RC4 |
 | A scanner flags `hmac-sha1` | `DEFAULT:NO-HMAC-SHA1` on Rocky 10.3 (on an AD-joined host, `DEFAULT:NO-HMAC-SHA1:AD-SUPPORT`) | `DEFAULT:NO-SHA1`: not shipped on 10.3 |
-| FIPS is required | install the host with `fips=1` | `update-crypto-policies --set FIPS` alone |
+| FIPS is required | install the host with `fips=1`, and give admins ECDSA or RSA SSH keys first | `update-crypto-policies --set FIPS` alone |
 | One application needs something unusual | that application's own setting, or a scoped `.pmod` file | hand-editing files in `back-ends/` |
 
 The quick flow: first prove what is in force (the core skill below). If a peer fails, find the slot that has no common answer. Only then change the policy, with the smallest subpolicy that fixes that one slot. The decision tree near the end of the module walks this flow with you.
@@ -397,7 +397,7 @@ LEGACY, DEFAULT and FUTURE really are one ruler: each one is stricter than the o
 - **LEGACY** is DEFAULT plus a few old extras for old peers: RSA key transport in TLS 1.2, CBC ciphers and SHA-1 key exchange in SSH, SHA-1 hashing, and DES, RC2 and RC4 for old PKCS#12 and S/MIME files. On Rocky 10 it still requires TLS 1.2 and 2048-bit keys, and it still refuses SHA-1 signatures except in DNSSEC.
 - **DEFAULT** is the shipped choice. TLS 1.2 and 1.3, hybrids first, AES and ChaCha20, no RSA key transport, SHA-1 only inside HMAC.
 - **FUTURE** on Rocky 10.2 and later means TLS 1.3 only, hybrid key exchange only, 256-bit AEAD ciphers only in TLS, 3072-bit RSA and DH floors, no SHA-1 at all and no DTLS. Many peers cannot talk to it.
-- **FIPS** means approved algorithms only, and its hybrid order prefers the NIST curve P-256. Setting it does not make a host FIPS-compliant: that needs a `fips=1` install.
+- **FIPS** means approved algorithms only, and its hybrid order prefers the NIST curve P-256. Setting it does not make a host FIPS-compliant: that needs a `fips=1` boot, ideally from install time. In real FIPS mode, Ed25519 SSH keys stop working and `openssl` refuses X25519 as a TLS group (observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07).
 
 <div class="quiz" data-title="Myth check" data-answer="2" markdown>
 
@@ -441,7 +441,7 @@ Each cell starts with one state word: **Preferred** (first choice), **Allowed**,
 - **TLS 1.3**: `protocol@TLS` in each `.pol`; `TLS.MinProtocol` and `TLS.MaxProtocol` in `opensslcnf.config`. FUTURE has `TLS.MinProtocol = TLSv1.3`. Re-check: `grep -E '^TLS\.(Min|Max)Protocol' /etc/crypto-policies/back-ends/opensslcnf.config`
 - **TLS 1.2**: the same two lines. Every other policy has `TLS.MinProtocol = TLSv1.2`. TLS 1.0 and 1.1 are off in every Rocky 10 policy.
 - **DTLS 1.2**: `DTLS.MinProtocol` and `DTLS.MaxProtocol`. FUTURE writes `# Disable all DTLS` above an impossible range (minimum 1.2, maximum 1.1). Re-check: `grep -B1 '^DTLS' /etc/crypto-policies/back-ends/opensslcnf.config`
-- **X25519MLKEM768**: the `Groups` line. `*` marks the entry that sends a key share in each tuple. The FIPS column was captured with the FIPS policy set, not in FIPS mode. Re-check: `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config`
+- **X25519MLKEM768**: the `Groups` line. `*` marks the entry that sends a key share in each tuple. The FIPS line read the same observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07. Re-check: `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config`
 - **SecP256r1MLKEM768**: the same line. FIPS.pol says `group@openssl = +P256-MLKEM768  # deprioritize X25519-MLKEM768`.
 - **X25519**: the first entry of the second tuple in the same line. FUTURE has no second tuple; FIPS starts it at `secp256r1`.
 - **secp256r1**: the same line. FUTURE lists hybrids only.
@@ -555,7 +555,7 @@ The sizes add up: 1,216 is the 1,184-byte ML-KEM-768 public key plus the 32-byte
 
 <!-- ev: captures/tls/handshakes.txt via captures/tls/hs.py (Python ssl._msg_callback, key_share and supported_groups parsed from the raw ClientHello and ServerHello) | observed | rockylinux/rockylinux:10.3 container, OpenSSL 3.5.9, localhost, P-256 certificate, 2026-12-06 -->
 !!! evidence "Observed: real handshakes, one per policy"
-    **Seen on:** the official Rocky 10.3 container image, localhost, a P-256 test certificate, the client's default context, 2026-12-06. The FIPS row was captured with the FIPS policy set, not in FIPS mode. Sizes are the handshake message bodies, not whole TCP packets.
+    **Seen on:** the official Rocky 10.3 container image, localhost, a P-256 test certificate, the client's default context, 2026-12-06. The FIPS row was captured with the FIPS policy set, not in FIPS mode. In real FIPS mode (observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07), `openssl s_client` with no options also negotiated `SecP256r1MLKEM768`. Sizes are the handshake message bodies, not whole TCP packets.
 
     **Check it yourself:** on a VM, `openssl s_client -connect localhost:4433 </dev/null 2>/dev/null | grep 'Negotiated TLS1.3 group'` against a local `openssl s_server`, once per policy. The group name should match the "chose" column.
 
@@ -865,7 +865,7 @@ client: SSLError(1, '[SSL: TLSV1_ALERT_PROTOCOL_VERSION] tlsv1 alert protocol ve
 
 [[promise:integrity]] [[state:classical]]
 
-**Symptom.** A new host installed in FIPS mode joins Active Directory. `kinit` fails with an error such as "KDC has no support for encryption type".
+**Symptom.** A new host installed in FIPS mode joins Active Directory (a scenario; we did not test `kinit` in FIPS mode). `kinit` fails with an error such as "KDC has no support for encryption type".
 
 **Evidence.**
 
@@ -1175,6 +1175,7 @@ Most policy changes are made for the wrong reason. Walk the tree before you type
 | `--set DEFAULT:NO-SHA1` fails | Not shipped on 10.3 | `DEFAULT:NO-HMAC-SHA1`, or a scoped `.pmod` |
 | Policy changed, a service still offers the old list | Libraries read the back-end only at start-up | Restart the service, or reboot |
 | "We set FIPS, so we are FIPS-compliant" | The policy alone is not FIPS mode | Install with `fips=1`; check `cat /proc/sys/crypto/fips_enabled` |
+| Locked out of SSH after enabling FIPS mode | FIPS mode refuses Ed25519 keys | Authorize an ECDSA P-256 or RSA key before the reboot |
 | You disabled `ssh-rsa` and fear RSA keys stop working | `ssh-rsa` is RSA with SHA-1 only | RSA keys keep working through `rsa-sha2-256` and `rsa-sha2-512` |
 
 ## Add to your dossier
@@ -1290,7 +1291,7 @@ FUTURE allows only hybrids and NO-PQ removes them, so no key exchange is left. R
 
 !!! unknown "What nobody outside the project can tell you"
     - What the next minor release's policy files will contain. Every release so far moved something (hybrids in 10.1, FUTURE in 10.2, the `?` prefixes and `NO-HMAC-SHA1` in 10.3). Re-read `CURRENT.pol`, the back-end files and `rpm -q --changelog crypto-policies` at every upgrade.
-    - Not tested by us: every `sshd`, `openssl`, `kinit`, `klist` and `dnf` step on this page (the 10.3 container image has none of them working), whether Rocky's mirrors answer under FUTURE, Rocky 9 and Rocky 10.0 to 10.2 systems, and anything on a host really booted with `fips=1`. The policy files, back-end files, subpolicy behaviour and TLS handshakes were captured on Rocky 10.3.
+    - Not tested by us: every `sshd`, `openssl`, `kinit`, `klist` and `dnf` step on this page (the 10.3 container image has none of them working), whether Rocky's mirrors answer under FUTURE, Rocky 9 and Rocky 10.0 to 10.2 systems, and anything on a host booted with `fips=1` beyond the `Groups` line, the default TLS group and the SSH lockout (observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07). The policy files, back-end files, subpolicy behaviour and TLS handshakes were captured on Rocky 10.3.
 
 ## Go deeper
 

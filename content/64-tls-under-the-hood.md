@@ -477,7 +477,7 @@ TLS 1.3 defines five suites. Rocky's policies enable at most four: none enables 
 
 </div>
 
-Read the matrix by columns. DEFAULT keeps TLS 1.2 but without RSA key exchange. FUTURE is TLS 1.3 only, with two suites (AES-256-GCM and ChaCha20-Poly1305) and hybrid groups only. FIPS drops ChaCha20 and X25519. All four already accept ML-DSA signatures, if a server ever presents one. The FIPS column was captured with the FIPS policy set, not in FIPS mode.
+Read the matrix by columns. DEFAULT keeps TLS 1.2 but without RSA key exchange. FUTURE is TLS 1.3 only, with two suites (AES-256-GCM and ChaCha20-Poly1305) and hybrid groups only. FIPS drops ChaCha20 and X25519. All four already accept ML-DSA signatures, if a server ever presents one. The FIPS column was captured with the FIPS policy set, not in FIPS mode. In real FIPS mode the policy file read the same, and `openssl s_client -groups X25519` failed before connecting (`Call to SSL_CONF_cmd(-groups, X25519) failed`), observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07.
 
 <!-- ev: back-end files for LEGACY, DEFAULT, FUTURE, FIPS captured with update-crypto-policies --set (captures/be/*/opensslcnf.config), plus ssl.create_default_context().get_ciphers() under DEFAULT | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
 !!! freshness "As of 2026-12-06 on Rocky 10.3"
@@ -1320,7 +1320,7 @@ Only the key exchange (`X25519MLKEM768`). The certificate signatures are still c
 !!! unknown "What nobody outside the project can tell you"
     - Which middleboxes on your network path mishandle a 1.5 KB ClientHello. Nobody can list them for you; only testing from your own clients, through your own load balancers and inspection boxes, tells you.
     - When public CAs will issue post-quantum certificates, and in which form. Not public, and not decided.
-    - Not tested by us: every `openssl s_client`, `s_server`, `x509` and `verify` command on this page (the 10.3 image has no `openssl` command), anything in FIPS mode, packet captures, and a real 0-RTT exchange. The policy lines, the Python and curl handshakes, the retries, the verification errors, the mTLS purpose check, resumption and the ML-DSA chain were captured.
+    - Not tested by us: every `openssl s_client`, `s_server`, `x509` and `verify` command on this page (the 10.3 image has no `openssl` command), anything in FIPS mode beyond the `-groups X25519` refusal, packet captures, and a real 0-RTT exchange. The policy lines, the Python and curl handshakes, the retries, the verification errors, the mTLS purpose check, resumption and the ML-DSA chain were captured.
 
 ## Go deeper
 

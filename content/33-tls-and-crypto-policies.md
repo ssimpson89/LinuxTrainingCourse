@@ -416,7 +416,7 @@ flowchart TB
 | `DEFAULT` | Almost everyone | TLS 1.2 and 1.3, RSA/DH at least 2048 bits, no SHA-1 signatures, no TLS RSA key exchange. Since Rocky 10.1, hybrid post-quantum key exchange first and ML-DSA signatures allowed |
 | `LEGACY` | Talking to old systems | Still TLS 1.2 at least (TLS 1.0 and 1.1 are gone in every policy). Allows TLS RSA key exchange, CBC ciphers and SHA-1 key exchange in SSH, and SHA-1 hashing. SHA-1 stays out of the TLS and SSH handshake signature lists (only DNSSEC keeps SHA-1 signatures), although the OpenSSL and GnuTLS back-ends accept SHA-1 in certificates again. RSA and DH at least 2048 bits. Hybrids first, as in DEFAULT. A stopgap, not a home |
 | `FUTURE` | Conservative, long-lived systems | RSA/DH at least 3072 bits, fewer ciphers. Many public sites still use 2048-bit RSA and will fail. Since Rocky 10.2, also TLS 1.3 only, with the three ML-KEM hybrids as the only key exchange |
-| `FIPS` | FIPS 140 compliance | Only FIPS-approved algorithms, with the NIST-curve hybrid `SecP256r1MLKEM768` first. On Rocky 10, a system must be **installed** in FIPS mode; setting the policy alone doesn't make it FIPS |
+| `FIPS` | FIPS 140 compliance | Only FIPS-approved algorithms, with the NIST-curve hybrid `SecP256r1MLKEM768` first. Setting the policy alone doesn't make a system FIPS: it must boot with `fips=1`, ideally from install time |
 
 ```console
 $ update-crypto-policies --show
@@ -441,7 +441,7 @@ Captured in a Rocky 10.3 container on 2026-12-06. On a real VM each mode string 
 That note matters: libraries read the policy **when a program starts**. A running httpd keeps the old policy until it restarts. Either restart the affected services or reboot.
 
 !!! version "Rocky 9 vs 10"
-    Rocky 10 removed the `fips-mode-setup` tool: FIPS mode is chosen at install time (`fips=1` on the installer's kernel command line) and can't be switched on later. Rocky 10's `DEFAULT` also dropped **TLS RSA key exchange** (the `TLS_RSA_WITH_*` cipher suites without forward secrecy), which Rocky 9's DEFAULT still allowed. An old Java client or appliance that only speaks those suites connects to a Rocky 9 server and fails against Rocky 10 with `handshake failure`. The subpolicy list changed too (next section).
+    Rocky 10 removed the `fips-mode-setup` tool: FIPS mode is best chosen at install time (`fips=1` on the installer's kernel command line). Adding `fips=1` later works, but may not count as a validated configuration. Rocky 10's `DEFAULT` also dropped **TLS RSA key exchange** (the `TLS_RSA_WITH_*` cipher suites without forward secrecy), which Rocky 9's DEFAULT still allowed. An old Java client or appliance that only speaks those suites connects to a Rocky 9 server and fails against Rocky 10 with `handshake failure`. The subpolicy list changed too (next section).
 
 ### Subpolicies and custom modules
 
@@ -678,7 +678,7 @@ Four policy strings change post-quantum TLS the most. Here is each one's `Groups
     Groups = *?SecP256r1MLKEM768:?p256_mlkem768:?X25519MLKEM768:?x25519_mlkem768:?SecP384r1MLKEM1024:?p384_mlkem1024/*?secp256r1:?secp521r1:?secp384r1:?ffdhe2048:?ffdhe3072:?ffdhe4096:?ffdhe6144:?ffdhe8192
     ```
 
-    The P-256 hybrid first, the X25519 hybrid second, and no plain X25519 or X448. Captured with the FIPS policy set, not in FIPS mode.
+    The P-256 hybrid first, the X25519 hybrid second, and no plain X25519 or X448. The same line was observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07.
 
 === "FUTURE:NO-PQ"
 
@@ -730,9 +730,9 @@ curl: (35) TLS connect error: error:0A000410:SSL routines::ssl/tls alert handsha
 
 FIPS changes the hybrid, not the idea. The FIPS policy puts `SecP256r1MLKEM768` first because its classical half is a curve FIPS approves. In our capture a client under the FIPS policy sent a 1,249-byte P-256 hybrid share plus a 65-byte P-256 share, and the server, under the same policy, picked `SecP256r1MLKEM768`. The policy also drops ChaCha20 from the TLS 1.3 suites.
 
-So if your FIPS team expected `X25519MLKEM768` and sees `SecP256r1MLKEM768`, that is the design, and the connection is still hybrid. Two things stay open, and a container cannot answer them:
+So if your FIPS team expected `X25519MLKEM768` and sees `SecP256r1MLKEM768`, that is the design, and the connection is still hybrid. Here is what a real FIPS boot added, and what stays open:
 
-- **Mode, not policy.** A machine installed with `fips=1` also enforces the FIPS provider's rules. Which hybrids survive there is something to record on such a machine, as [module 68](68-post-quantum-on-rocky.md#fips-nist-curves-first) does in its optional lab.
+- **Mode, not policy.** In FIPS mode, `openssl s_client` with no options negotiated `SecP256r1MLKEM768` against our local P-256 server. Asking for `-groups X25519MLKEM768` still negotiated that hybrid, `-groups P-256` gave plain ECDH on `prime256v1`, and `-groups X25519` failed before connecting with `Call to SSL_CONF_cmd(-groups, X25519) failed`. All observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07. [Module 68](68-post-quantum-on-rocky.md#fips-nist-curves-first) has the full capture.
 - **Validation.** Whether the module that computes the ML-KEM half holds a FIPS 140-3 certificate covering ML-KEM is a separate claim. [Module 63](63-rockys-crypto-stack.md#fips-one-switch-three-different-claims) shows how to check policy, mode and validation separately.
 
 ### Who gets the hybrid: interop at a glance

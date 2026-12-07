@@ -317,7 +317,7 @@ This glossary has 464 terms.
 :   A TLS extension that encrypts most of the ClientHello, including the server name that SNI otherwise sends in the clear. Rocky 10's OpenSSL does not support it. See [module 64](64-tls-under-the-hood.md).
 
 **Ed25519**
-:   A fast elliptic-curve signature algorithm with small keys and signatures, common for SSH keys. Classical, like ECDSA. See [module 62](62-key-exchange-kems-and-signatures.md).
+:   A fast elliptic-curve signature algorithm with small keys and signatures, common for SSH keys. Classical, like ECDSA. FIPS mode refuses it for SSH keys. See [module 62](62-key-exchange-kems-and-signatures.md).
 
 **El Torito**
 :   The standard that lets firmware boot from a disc image. A boot catalog on the ISO lists one boot image per firmware type (BIOS, UEFI). See [module 43](43-installer-and-install-media.md) and [module 51](51-build-your-own-install-media.md).
@@ -388,7 +388,7 @@ This glossary has 464 terms.
 :   The full 40-hex-digit identity of an OpenPGP v4 key. It is the thing to compare, as opposed to the short key ID. See [module 47](47-trust-signatures-and-keys.md). SSH key fingerprints (`SHA256:` plus 43 characters) are explained in [module 65](65-ssh-under-the-hood.md).
 
 **FIPS mode**
-:   A boot state, chosen at install time with `fips=1`, in which the kernel and the crypto libraries refuse algorithms FIPS does not approve. `/proc/sys/crypto/fips_enabled` then shows `1`. Rocky 10 cannot switch an installed system into it. It is not the same claim as the FIPS policy or a FIPS validation. See [module 63](63-rockys-crypto-stack.md). More in [module 68](68-post-quantum-on-rocky.md).
+:   A boot state, set with the `fips=1` kernel option, in which the kernel and the crypto libraries refuse algorithms FIPS does not approve. `/proc/sys/crypto/fips_enabled` then shows `1`. Installing with `fips=1` is the conservative route; adding it later works but may not count for compliance. On Rocky 10.3 it refuses MD5, plain X25519 in TLS, and Ed25519 SSH keys (observed in FIPS mode on a Rocky 10.3 VM, 2026-12-07). It is not the same claim as the FIPS policy or a FIPS validation. See [module 63](63-rockys-crypto-stack.md). More in [module 68](68-post-quantum-on-rocky.md).
 
 **Firecracker**
 :   A minimal virtual machine monitor written in Rust by AWS for Lambda and Fargate. It runs microVMs with a handful of virtio devices and no firmware. See [module 38](38-sandboxing-and-microvms.md).

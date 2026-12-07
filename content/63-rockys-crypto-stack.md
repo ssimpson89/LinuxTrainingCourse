@@ -131,7 +131,7 @@ Read the stack from the top: your program calls a library, the library uses a pr
 | A `Ciphers` line in an sshd drop-in is ignored | The file sorts after `40-redhat-crypto-policies.conf` | `sudo sshd -T` | Name it `39-` or lower, or write a subpolicy |
 | curl trusts my CA, a Java app does not [[fence:out]] | The app ships its own CA file | Find its truststore option or file | Point it at `/etc/pki/ca-trust/extracted/java/cacerts` |
 | An old `.p12` file will not open (RC2) | The legacy provider is not loaded | `openssl pkcs12 -info -in old.p12` fails | `openssl pkcs12 -legacy …`, then re-export |
-| "We set FIPS" but the auditor disagrees | Policy is not mode, and mode is not validation | `cat /proc/sys/crypto/fips_enabled` | Reinstall with `fips=1`; buy validated modules if you need a certificate |
+| "We set FIPS" but the auditor disagrees | Policy is not mode, and mode is not validation | `cat /proc/sys/crypto/fips_enabled` | Install with `fips=1` (the conservative route); buy validated modules if you need a certificate |
 | A program still offers post-quantum after `NO-PQ` [[fence:out]] | It ignores the policy (own config or own crypto) | Its handshake, not its config | Configure that program itself |
 
 ### Words you'll see
@@ -734,7 +734,7 @@ We ran the whole loop on Rocky 10.3 with a self-signed lab certificate, a Python
 
 [[promise:integrity]] [[promise:secrecy]]
 
-"FIPS" means three different things, and auditors care about the difference. The **FIPS policy** is a rulebook entry anybody can set. **FIPS mode** is a boot state in which the libraries enforce the rules. **FIPS validation** is a NIST certificate for one exact build of one module. On Rocky 10 only one switch gets you the middle one, and it is thrown at install time.
+"FIPS" means three different things, and auditors care about the difference. The **FIPS policy** is a rulebook entry anybody can set. **FIPS mode** is a boot state in which the libraries enforce the rules. **FIPS validation** is a NIST certificate for one exact build of one module. On Rocky 10 one kernel option, `fips=1`, gets you the middle one. The conservative place to set it is the installer.
 
 <div class="stepper" data-scene markdown>
 
@@ -747,7 +747,7 @@ We ran the whole loop on Rocky 10.3 with a self-signed lab certificate, a Python
 
 <div class="step" data-title="fips=1" markdown>
 
-You add `fips=1` to the installer's kernel command line (press ++tab++ or ++e++ at the boot menu; for automated installs, add it to the boot entry that starts the installer). The installer then sets the FIPS policy for you, through a private helper, `/usr/libexec/fips-setup-helper`. Rocky 10 does not support switching an installed system into FIPS mode, and the old `fips-mode-setup` tool is gone. Check later with `cat /proc/cmdline`.
+You add `fips=1` to the installer's kernel command line (press ++tab++ or ++e++ at the boot menu; for automated installs, add it to the boot entry that starts the installer). The installer then sets the FIPS policy for you, through a private helper, `/usr/libexec/fips-setup-helper`. The old `fips-mode-setup` tool is gone. You can still add `fips=1` to an installed system by hand (the next box shows how we did it on a test VM), but a system switched after install may not count as a validated configuration for compliance. If FIPS matters to an auditor, install with `fips=1`. Check later with `cat /proc/cmdline`.
 
 </div>
 
@@ -813,7 +813,34 @@ WantedBy=sysinit.target
 
     **Check it yourself:** `rpm -q --whatprovides fips-provider-so; ls /usr/bin/fips-mode-setup`
 
-??? question "What we could see without a FIPS boot"
+<!-- ev: capFIPS.txt (fips_enabled, /proc/cmdline, openssl list -providers, dgst -md5, hashlib.md5, rpm -qf fips.so) | observed | Rocky 10.3 VM booted with fips=1, 2026-12-07 -->
+!!! evidence "Observed: a real FIPS boot"
+    **Seen on:** a Rocky 10.3 cloud VM, kernel 6.12.0-264.16.1.el10_3, OpenSSL 3.5.9, `openssl-fips-provider-3.5.9-1.el10_3`, observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07.
+
+    We switched an installed test VM, not a fresh install. These four steps, then a reboot:
+
+    ```bash
+    sudo update-crypto-policies --set FIPS
+    sudo grubby --update-kernel=ALL --args="fips=1 boot=UUID=<uuid of /boot>"
+    sudo dracut -f --regenerate-all
+    sudo reboot
+    ```
+
+    The `boot=` argument names the `/boot` partition, which is separate on Rocky cloud images. A first test VM without it did not come back, and we believe that was the cause. Find the UUID with `findmnt -no UUID /boot`.
+
+    After the reboot, `cat /proc/sys/crypto/fips_enabled` printed `1`, `/proc/cmdline` ended in `fips=1 boot=UUID=…`, and the policy was `FIPS`. `openssl list -providers` showed `base`, `default` and `fips`, all `status: active` (the fips entry's version was `3.5.9-60e1101d8046669e`). `rpm -qf /usr/lib64/ossl-modules/fips.so` named `openssl-fips-provider-3.5.9-1.el10_3`. MD5 was refused everywhere we tried:
+
+    ```text
+    $ echo -n hi | openssl dgst -md5
+    Error setting digest
+    ...inner_evp_generic_fetch:unsupported...Algorithm (MD5 : 96)...
+    $ python3 -c 'import hashlib; hashlib.md5(b"x")'
+    _hashlib.UnsupportedDigestmodError: [digital envelope routines] unsupported
+    ```
+
+    sshd also stopped loading its Ed25519 host key, and Ed25519 user keys stopped working. [Module 65](65-ssh-under-the-hood.md) has the details, and why that can lock you out.
+
+??? question "What we saw before we had a FIPS boot"
     A container cannot boot with `fips=1`. Rocky's `libcrypto` also accepts an environment variable, `OPENSSL_FORCE_FIPS_MODE=1`, that makes one process behave as if the kernel flag were `1`. It is a test hook, not a way to run in FIPS mode: the kernel, the overlay unit and the policy stay untouched. With it set, on the 10.3 image:
 
     ```text
@@ -825,7 +852,7 @@ WantedBy=sysinit.target
     hashlib md5 FAILS: ValueError unsupported hash type md5(in FIPS mode)
     ```
 
-    MD5 is refused with "(in FIPS mode)" in the message. A TLS handshake in that state, with the FIPS policy set as the overlay would set it, offered `SecP256r1MLKEM768` first and chose it: the 1,249-byte hybrid share on the NIST P-256 curve. That matches the FIPS column of the matrix above. With the policy left at `DEFAULT`, the same forced process no longer offered plain `X25519`, but still offered and chose `X25519MLKEM768`. Whether that hybrid would be refused in a real FIPS boot, and whether ML-KEM inside Rocky's FIPS provider counts as approved, is not something we could test. The unknown box at the end lists it.
+    MD5 is refused with "(in FIPS mode)" in the message. A TLS handshake in that state, with the FIPS policy set as the overlay would set it, offered `SecP256r1MLKEM768` first and chose it: the 1,249-byte hybrid share on the NIST P-256 curve. That matches the FIPS column of the matrix above. With the policy left at `DEFAULT`, the same forced process no longer offered plain `X25519`, but still offered and chose `X25519MLKEM768`. On the real FIPS boot above, a client could still negotiate `X25519MLKEM768` when it asked for it by name, and `openssl list -kem-algorithms` listed that hybrid under `@ fips` ([module 68](68-post-quantum-on-rocky.md) has the captures). Whether ML-KEM inside Rocky's FIPS provider counts as approved is not something a test can show. The unknown box at the end lists it.
 
 <!-- ev: owner rule and blueprint F63-15; no certificate numbers printed | stated | 2026-12-06 -->
 !!! freshness "As of 2026-12-06 on Rocky 10.3"
@@ -842,7 +869,7 @@ On a Rocky 10.3 VM installed without `fips=1`, you run `sudo update-crypto-polic
 - The rulebook is FIPS, but `fips_enabled` is `0` and OpenSSL still uses the default provider
 - The command fails, because FIPS can only be set at install time
 
-Right. The policy changes which algorithms are allowed. It does not set the kernel flag or swap providers. Only a `fips=1` install does that on Rocky 10.
+Right. The policy changes which algorithms are allowed. It does not set the kernel flag or swap providers. Only booting with `fips=1` does that.
 
 </div>
 
@@ -910,9 +937,9 @@ grep -o 'fips=1' /proc/cmdline  # (4)!
 
 **Reasoning.** Someone ran `update-crypto-policies --set FIPS` on an installed system. That set the rulebook, not the mode. The kernel flag is `0`, so OpenSSL never loaded the fips provider. Policy is not mode, and mode is not validation.
 
-**Fix.** Rocky 10 cannot switch an installed system into FIPS mode. Reinstall with `fips=1` on the installer's kernel command line (for kickstart installs too), or for an image-mode host, add `fips=1` to the kernel arguments in the image and set the FIPS policy in the Containerfile. If the auditor needs a certificate, also buy validated modules from a vendor.
+**Fix.** Rocky 10 has no tool to switch an installed system into FIPS mode. You can add `fips=1` by hand (see the box above), but a switched system may not count for compliance. The conservative fix is to reinstall with `fips=1` on the installer's kernel command line (for kickstart installs too), or for an image-mode host, add `fips=1` to the kernel arguments in the image and set the FIPS policy in the Containerfile. If the auditor needs a certificate, also buy validated modules from a vendor.
 
-**Check.** After the reinstall, `fips_enabled` is `1`, `/proc/cmdline` contains `fips=1`, and `openssl list -providers` lists `fips` and `base`.
+**Check.** After the reinstall, `fips_enabled` is `1`, `/proc/cmdline` contains `fips=1`, and `openssl list -providers` lists `base`, `default` and `fips`, all active.
 
 ### The 2014 certificate bundle
 
@@ -1126,11 +1153,11 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
 
 !!! lab "Lab 5: FIPS reality check"
 
-    - **Tier** A for the read-only part; Tier D (a VM installed with `fips=1`) for the optional part
+    - **Tier** A for the read-only part; Tier D (a VM booted with `fips=1`) for the optional part
     - **Status** Tested partly
     - **Time** about 15 minutes, plus a FIPS install if you do the optional part
     - **Hardware** any Rocky 10 VM; a second throwaway VM for Tier D
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the unit file and package steps were captured; on a Rocky 10.3 VM on 2026-12-07, `fips_enabled` printed `0`; nothing was run on a `fips=1` boot
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the unit file and package steps were captured; on a Rocky 10.3 VM on 2026-12-07, `fips_enabled` printed `0`. Then, observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07, step 1's `fips_enabled` and step 2's `openssl list -providers` were captured; `findmnt` and `--is-applied` were not
     - **Promise** [[promise:integrity]]
 
     **Goal:** Answer three separate questions about a box: which rulebook, which mode, which module.
@@ -1147,7 +1174,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
         1. The rulebook, then the mode: `0` or `1`.
         2. On 10.3 the package is `openssl-fips-provider`, version 3.5.9, the same as `openssl-libs`. Write the exact version down; it is what you would look up for validation.
 
-    2. Optional, Tier D, on a VM installed with `fips=1`:
+    2. Optional, Tier D, on a VM booted with `fips=1`:
 
         ```bash
         openssl list -providers  # (1)!
@@ -1155,7 +1182,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
         update-crypto-policies --is-applied
         ```
 
-        1. Look for `fips` and `base`. We have not captured this output.
+        1. We saw `base`, `default` and `fips`, each `status: active`.
         2. Prints nothing when the policy is already `FIPS`, as the installer sets it. If someone set another policy later, then after the next boot look for `/usr/share/crypto-policies/back-ends/FIPS` mounted here, and `--is-applied` reporting "NOT applied".
 
     **Check your work:** you can write three lines: "Policy: …", "Mode: on or off", "Module: openssl-fips-provider version …, validated or not (looked up on the CMVP search on DATE)".
@@ -1163,7 +1190,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
     ??? success "What just happened?"
         You checked three facts that people often merge into one word. On a normal VM the answers are `DEFAULT`, `0` and a FIPS module that is installed but not loaded. On a `fips=1` VM the mode is `1` and the fips provider is loaded; validation is still a separate lookup.
 
-    **Clean up:** nothing changed. Delete the Tier D VM when you are done; Rocky 10 cannot leave FIPS mode without a reinstall.
+    **Clean up:** nothing changed. Delete the Tier D VM when you are done. Treat it as throwaway rather than trying to switch it back.
 
 ## Common pitfalls
 
@@ -1174,7 +1201,8 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
 | A hand edit in `back-ends/` vanished | The files are generated and were regenerated | Write a `.pmod` subpolicy |
 | `NO-PQ` is set but a scanner still sees ML-KEM | The service uses its own config, `OPENSSL_CONF` or vendored crypto | Configure the program itself |
 | A new CA works for curl but not for one app | The app ships its own CA file | Point it at the compiled bundle or import the CA |
-| `update-crypto-policies --set FIPS` "made the box FIPS" | Policy is not mode | Reinstall with `fips=1` |
+| `update-crypto-policies --set FIPS` "made the box FIPS" | Policy is not mode | Install with `fips=1`; check `fips_enabled` |
+| Locked out of SSH after the FIPS reboot | Your only key is Ed25519, which FIPS mode refuses | Before rebooting, add an ECDSA P-256 or RSA key to `authorized_keys` and test it |
 | A guide says to install `oqsprovider` | Written for 10.0's preview | Use 10.1 or later, where ML-KEM is built in |
 
 ## Add to your dossier
@@ -1280,12 +1308,12 @@ Policy: `update-crypto-policies --show`. Mode: `cat /proc/sys/crypto/fips_enable
     - On Rocky 10, crypto overrides for sshd must sort before `40-redhat-crypto-policies.conf`; the client includes the policy last, so user config wins there.
     - Providers are cartridges: `default` (with ML-KEM and ML-DSA since 10.1), `base`, `legacy` (shipped, not loaded) and `fips` (its own package). Naming one `-provider` drops the default.
     - The trust store is compiled by `update-ca-trust`; NSS and GnuTLS read it live through p11-kit; apps with their own CA file see nothing.
-    - FIPS policy is not FIPS mode, and mode is not validation. Mode comes only from a `fips=1` install on Rocky 10, and the community packages carry no certificate.
+    - FIPS policy is not FIPS mode, and mode is not validation. Mode comes only from booting with `fips=1` (install time is the conservative route), and the community packages carry no certificate.
 
 !!! unknown "What nobody outside the project can tell you"
     - Whether a given third-party binary bundles its own crypto. Only `ldd`, `rpm -q --requires` and the vendor can tell you, and a statically linked binary hides it from `ldd`. Check each one.
-    - Whether ML-KEM inside Rocky 10.3's `openssl-fips-provider` 3.5.9 counts as FIPS-approved, and whether a real `fips=1` boot refuses the `X25519MLKEM768` hybrid that our forced-mode test still negotiated. Not public for the community build, and not tested by us.
-    - Not tested by us: every `openssl`, `ssh` and `sshd` command on this page (the 10.3 container image has none of them), the `curl` test against `s_server`, anything on a VM booted with `fips=1`, kTLS, and Libreswan's per-connection ML-KEM. The policy files, provider checks, trust-store loop, key log and TLS handshakes were captured.
+    - Whether ML-KEM inside Rocky 10.3's `openssl-fips-provider` 3.5.9 counts as FIPS-approved. Not public for the community build. (A real `fips=1` boot did not refuse `X25519MLKEM768` when a client asked for it, observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07.)
+    - Not tested by us: every `openssl`, `ssh` and `sshd` command on this page (the 10.3 container image has none of them), the `curl` test against `s_server`, anything on a `fips=1` VM beyond the box above, kTLS, and Libreswan's per-connection ML-KEM. The policy files, provider checks, trust-store loop, key log and TLS handshakes were captured.
 
 ## Go deeper
 

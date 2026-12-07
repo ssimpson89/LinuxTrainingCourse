@@ -946,7 +946,7 @@ This is the series' final exercise. You will inventory real machines, fix seeded
 | A | One Rocky 10.1 or later VM | Part A on that VM; Part C |
 | B | A second VM, optionally Rocky 9 | Part A on both, including SSH and TLS between them |
 | C | A throwaway VM you can break | Part B, the seeded-fault drill |
-| D | A VM installed with `fips=1` | The optional FIPS part |
+| D | A VM booted with `fips=1` (installed that way, ideally) | The optional FIPS part |
 
 The work is a loop, not a one-off report. Step through it.
 
@@ -1134,7 +1134,7 @@ Use the Mosca slider for two real flows from your report: one harvest-now flow (
     - **When Rocky will sign packages with its post-quantum key.** The key is already in the 10.3 image's rpm database; the date signing starts is not public.
 
 !!! note "What we did not test"
-    `cryptsetup`, `mokutil`, `keyctl`, IMA and `modinfo` on a Rocky kernel, `delv`, Libreswan and WireGuard connections, the sshd and httpd faults in kit 07, and anything in FIPS mode. The container we used reads the host's kernel and has no network, so those steps are written from documentation and earlier modules, and each says what to look for instead of showing output.
+    `cryptsetup`, `mokutil`, `keyctl`, IMA and `modinfo` on a Rocky kernel, `delv`, Libreswan and WireGuard connections, the sshd and httpd faults in kit 07, and anything in FIPS mode beyond the module 68 checks quoted in the Tier D part. The container we used reads the host's kernel and has no network, so those steps are written from documentation and earlier modules, and each says what to look for instead of showing output.
 
 Then write three sentences under "Migrate first" in `readiness.md`: what moves first, why (harvest now versus forgery, with your X and Y), and what you will check again and when. A good answer names a flow, not an algorithm.
 
@@ -1143,7 +1143,7 @@ Then write three sentences under "Migrate first" in `readiness.md`: what moves f
 
 ### Optional Tier D: the FIPS trade-off
 
-On a VM installed with `fips=1`, repeat the TLS and SSH checks from module 68. With the FIPS policy set in a container, we captured a ClientHello of 1,564 bytes whose hybrid share was `SecP256r1MLKEM768`, and the server chose it; SSH's FIPS list starts with `mlkem768nistp256-sha256` and has no Curve25519 at all. A real FIPS-mode boot may differ, so record what you see. Then write one sentence: what FIPS mode gives you (validated modules, a compliance claim) and what it takes away (Curve25519 in SSH, plain X25519 and ChaCha20 in TLS, with the X25519 hybrid moved to second place), and whether the trade is worth it for this host.
+On a VM booted with `fips=1`, repeat the TLS and SSH checks from module 68. Before the reboot, authorize an ECDSA P-256 or RSA SSH key: FIPS mode refuses Ed25519 keys, so an Ed25519-only admin is locked out. Here is what we saw, observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07: `openssl s_client` negotiated `SecP256r1MLKEM768` by default and `X25519MLKEM768` when asked by name, `-groups X25519` failed before connecting, and `ssh -v` used `mlkem768nistp256-sha256` with an `ecdsa-sha2-nistp256` host key. Record what your own host does. Then write one sentence: what FIPS mode gives you (enforcement of the approved list, part of a compliance claim; a validation certificate is a separate fact about the module build) and what it takes away (Ed25519 keys and Curve25519 in SSH, plain X25519 and ChaCha20 in TLS, MD5 everywhere, with the X25519 hybrid moved to second place), and whether the trade is worth it for this host.
 
 ### Rubric
 

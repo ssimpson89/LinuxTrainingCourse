@@ -364,7 +364,7 @@ sequenceDiagram
     S->>C: Welcome, alice
 ```
 
-Use the **Ed25519** algorithm: short keys, fast, and strong. Protect the private key with a passphrase (and an agent, so you type it once).
+Use the **Ed25519** algorithm: short keys, fast, and strong (on a FIPS-mode host use ECDSA P-256 instead; see below). Protect the private key with a passphrase (and an agent, so you type it once).
 
 ```console
 $ ssh-keygen -t ed25519 -C "alice@laptop"
@@ -566,7 +566,7 @@ The configured policy matches the generated policy
 
 <!-- ev: docker run rockylinux/rockylinux:10.3 (update-crypto-policies --show, ls back-ends, --check, --set FUTURE/FIPS/DEFAULT:NO-SHA1/DEFAULT:NO-HMAC-SHA1, grep of back-ends) and captures/be per policy | observed | rockylinux/rockylinux:10.3 container, crypto-policies 20260811, 2026-12-06 -->
 !!! evidence "Observed: every policy line and file list in this section"
-    **Seen on:** the official Rocky Linux 10.3 container image, x86_64, `crypto-policies` 20260811 and OpenSSL 3.5.9, 2026-12-06. We set each policy with `update-crypto-policies --set` and read the generated files. The FIPS lines were captured with the FIPS policy set, not in FIPS mode. A container has no sshd, so `sshd -T` and `ssh -v` lines are described, not shown.
+    **Seen on:** the official Rocky Linux 10.3 container image, x86_64, `crypto-policies` 20260811 and OpenSSL 3.5.9, 2026-12-06. We set each policy with `update-crypto-policies --set` and read the generated files. The FIPS lines were captured with the FIPS policy set, not in FIPS mode; the FIPS-mode facts below were observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07. A container has no sshd, so `sshd -T` and `ssh -v` lines are described, not shown.
 
     **Check it yourself:** `rpm -q crypto-policies; ls /usr/share/crypto-policies/policies/modules/`
 
@@ -681,9 +681,9 @@ What a hardener should do with all this:
 
 Two limits keep this honest. First, only key exchange is post-quantum. SSH host and user keys are still Ed25519, ECDSA or RSA, and Rocky 10's OpenSSH 9.9 has no post-quantum key type. The TLS policy already allows ML-DSA signatures, but public certificates do not use them yet. A signature only has to resist forgery when you connect, so this can wait; recorded key exchange cannot. Second, Rocky's ssh client does not warn when a server is classical. Silence is not proof. [Module 68](68-post-quantum-on-rocky.md#the-core-skill-prove-which-lock-a-connection-got) turns this into a full audit, and [module 33](33-tls-and-crypto-policies.md#post-quantum-tls-on-rocky-10) shows the TLS side with `openssl s_client`.
 
-**FIPS mode** is an install-time choice on Rocky 10. The `fips-mode-setup` tool is gone, and switching an installed system to FIPS mode is not supported. Boot the installer with the `fips=1` kernel argument, and check with `cat /proc/sys/crypto/fips_enabled` (`1` means FIPS mode). When you set only the policy, `sudo update-crypto-policies --set FIPS` itself warns: "Using 'update-crypto-policies --set FIPS' is not sufficient for FIPS compliance. The kernel must be started with `fips=1` for FIPS compliance."
+**FIPS mode** is best chosen at install time on Rocky 10. The `fips-mode-setup` tool is gone. You can add `fips=1` to an installed system by hand ([module 63](63-rockys-crypto-stack.md#fips-one-switch-three-different-claims) shows how), but a switched system may not count as a validated configuration, so the conservative route is to boot the installer with the `fips=1` kernel argument, and check with `cat /proc/sys/crypto/fips_enabled` (`1` means FIPS mode). When you set only the policy, `sudo update-crypto-policies --set FIPS` itself warns: "Using 'update-crypto-policies --set FIPS' is not sufficient for FIPS compliance. The kernel must be started with `fips=1` for FIPS compliance."
 
-The FIPS policy is still post-quantum. It prefers `SecP256r1MLKEM768` in TLS and `mlkem768nistp256-sha256` in SSH, whose classical half is a NIST curve. [Module 63](63-rockys-crypto-stack.md#fips-one-switch-three-different-claims) separates the three meanings of "FIPS".
+The FIPS policy is still post-quantum. It prefers `SecP256r1MLKEM768` in TLS and `mlkem768nistp256-sha256` in SSH, whose classical half is a NIST curve. In FIPS mode, sshd skips its Ed25519 host key and refuses Ed25519 user keys (`signature algorithm ssh-ed25519 not in PubkeyAcceptedAlgorithms`), observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07. If your only key is Ed25519, add an ECDSA P-256 or RSA key to `authorized_keys` and test it before the FIPS reboot, or you are locked out. [Module 63](63-rockys-crypto-stack.md#fips-one-switch-three-different-claims) separates the three meanings of "FIPS".
 
 !!! version "Rocky 9 vs 10: crypto policies"
     Rocky 9's `DEFAULT` offers no post-quantum key exchange. A Rocky 10.3 client talking to a Rocky 9 server falls back to `X25519` or `curve25519-sha256` without a warning. Rocky 10's `DEFAULT` also dropped **TLS RSA key exchange**, which Rocky 9's `DEFAULT` still allowed, so an old client that only speaks those suites fails against Rocky 10 with `handshake failure`. On Rocky 9 the SSH crypto include sits inside `50-redhat.conf`; on Rocky 10 it has its own `40-redhat-crypto-policies.conf`. And the subpolicy lists differ: check `/usr/share/crypto-policies/policies/modules/` on each.
@@ -1346,7 +1346,8 @@ maxauthtries 3
 | AIDE report is pages of noise | Baseline never updated after patching | `aide --update` after reviewing, then promote the new DB |
 | Old client cannot connect after policy change | `FUTURE` allows only hybrid key exchange (10.2+) and 3072-bit RSA, or the client only speaks TLS RSA key exchange, which `DEFAULT` no longer allows | Go back to `DEFAULT`; upgrade the client; use a narrow subpolicy if you must |
 | `Unknown policy` for `DEFAULT:NO-SHA1` | That module does not exist on Rocky 10.3 | `DEFAULT:NO-HMAC-SHA1` if the goal is SSH HMAC-SHA1; check `policies/modules/` |
-| `fips-mode-setup: command not found` | Removed in Rocky 10 | Reinstall with `fips=1` on the installer kernel command line |
+| `fips-mode-setup: command not found` | Removed in Rocky 10 | Install with `fips=1` on the installer kernel command line |
+| SSH key refused after enabling FIPS mode | FIPS mode refuses Ed25519 keys | Authorize an ECDSA P-256 or RSA key before the reboot; fix from the console |
 | A real user is locked out | faillock counted someone else's guesses | `faillock --user <name> --reset`; prefer keys and fail2ban for internet-facing SSH |
 | OpenSCAP remediation broke a service | Applied a generic profile blindly | Test on a VM first; record exceptions |
 
@@ -1438,7 +1439,7 @@ Nothing of that name: the module was dropped. If the goal is removing SSH HMAC-S
 
 How do you enable FIPS mode on Rocky 10?
 
-At installation, with `fips=1` on the installer's kernel command line. `fips-mode-setup` was removed and switching after install is not supported.
+At installation, with `fips=1` on the installer's kernel command line. `fips-mode-setup` was removed. Adding `fips=1` later works technically but may not count as a validated configuration.
 
 </div>
 
@@ -1476,7 +1477,7 @@ What do OpenSCAP and the SCAP Security Guide each provide?
     - Patch by advisory with `dnf updateinfo` and `dnf upgrade --security`, automate with `dnf-automatic`, and restart what `needs-restarting` reports.
     - SSH: Ed25519 keys, no root login, no passwords, settings in an early-sorting drop-in, proven with `sshd -T`.
     - Keep sudo rules narrow and in `/etc/sudoers.d/`; use faillock for accounts and fail2ban for noisy IPs.
-    - One crypto policy configures every library. Since Rocky 10.1, DEFAULT prefers hybrid post-quantum key exchange; leave it on, prove it per connection, use narrow subpolicies (`NO-HMAC-SHA1` on 10.3, not `NO-SHA1`), and keep `FUTURE` off anything that talks to classical peers. FIPS mode is an install-time choice.
+    - One crypto policy configures every library. Since Rocky 10.1, DEFAULT prefers hybrid post-quantum key exchange; leave it on, prove it per connection, use narrow subpolicies (`NO-HMAC-SHA1` on 10.3, not `NO-SHA1`), and keep `FUTURE` off anything that talks to classical peers. FIPS mode is best chosen at install time, and it refuses Ed25519 SSH keys.
     - auditd records who did what (by `auid`); AIDE records what changed; OpenSCAP proves compliance against CIS or STIG.
     - fapolicyd, USBGuard and systemd sandboxing add containment where they fit.
 

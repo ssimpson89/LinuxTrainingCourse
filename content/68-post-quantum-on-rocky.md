@@ -513,7 +513,7 @@ Four policy settings touch post-quantum. This matrix shows what each one does to
 
 <div class="matrix__src" markdown>
 
-- **X25519MLKEM768**: the TLS `Groups` line. Re-check: `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config`. FIPS was captured with the FIPS policy set, not in FIPS mode.
+- **X25519MLKEM768**: the TLS `Groups` line. Re-check: `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config`. The FIPS line read the same observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07.
 - **SecP256r1MLKEM768**: the same line. Only FIPS puts it first and sends its key share.
 - **X25519**: the second list of the same line, after the `/`. FIPS and FUTURE have no X25519 at all.
 - **mlkem768**: pure ML-KEM, with no classical half. Only `TEST-PQ` adds it, with an "experimental" warning.
@@ -660,7 +660,7 @@ $ grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config
 Groups = *?SecP256r1MLKEM768:?p256_mlkem768:?X25519MLKEM768:?x25519_mlkem768:?SecP384r1MLKEM1024:?p384_mlkem1024/*?secp256r1:?secp521r1:?secp384r1:?ffdhe2048:?ffdhe3072:?ffdhe4096:?ffdhe6144:?ffdhe8192
 ```
 
-That line was captured with the FIPS policy set, not in FIPS mode. The pairing table above shows what it does on the wire: a FIPS-policy client sends a 1,249-byte P-256 hybrid share plus a 65-byte P-256 share, and a DEFAULT server picks the P-256 hybrid. A DEFAULT client talking to a FIPS-policy server still got `X25519MLKEM768`, because the server allows it and the client had already sent that share.
+That line was captured with the FIPS policy set, and it read the same observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07. The pairing table above shows what it does on the wire: a FIPS-policy client sends a 1,249-byte P-256 hybrid share plus a 65-byte P-256 share, and a DEFAULT server picks the P-256 hybrid. A DEFAULT client talking to a FIPS-policy server still got `X25519MLKEM768`, because the server allows it and the client had already sent that share.
 
 The library side has moved too. On Rocky 10.3 the FIPS provider package carries the same version as the rest of OpenSSL, 3.5.9, and it contains the post-quantum algorithms.
 
@@ -668,12 +668,23 @@ The library side has moved too. On Rocky 10.3 the FIPS provider package carries 
 !!! evidence "Observed: Rocky 10.3's FIPS provider contains ML-KEM, ML-DSA and SLH-DSA"
     **Seen on:** the official Rocky 10.3 container image, x86_64, `openssl-fips-provider` 3.5.9, 2026-12-06. We loaded the `fips` provider by hand in a container that was not in FIPS mode and listed what it offers. It reported the same seven post-quantum KEMs as the default provider (`ML-KEM-512`, `ML-KEM-768`, `ML-KEM-1024` and four hybrids) and the same fifteen ML-DSA and SLH-DSA signatures.
 
-    **Check it yourself:** on a `fips=1` VM, `openssl list -kem-algorithms` shows each name with its provider, `@ fips` or `@ default`.
+    **Check it yourself:** on a `fips=1` VM, `openssl list -kem-algorithms` shows each name with its provider. We did that observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07: `ML-KEM-512`, `ML-KEM-768`, `ML-KEM-1024`, `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` were listed under both `@ default` and `@ fips`, with no plain X25519 or X448 KEM under `@ fips`. `openssl genpkey` made ML-KEM-768 and ML-DSA-65 keys. It also made an Ed25519 key, even though OpenSSH refused Ed25519 on the same boot.
 
 What that does not tell you is whether that exact module build holds a FIPS 140-3 certificate that covers ML-KEM. "FIPS" means three things (policy, mode, validation), and [module 63](63-rockys-crypto-stack.md#fips-one-switch-three-different-claims) shows how to check each. A machine can be in FIPS mode and negotiate a hybrid whose ML-KEM half is not covered by any certificate you hold. If your auditors need that distinction written down, write it in your dossier. And if your FIPS team expected `X25519MLKEM768` and files a bug about `SecP256r1MLKEM768`, close it: that is the design, and the connection is still hybrid.
 
 !!! version "The FIPS trap: what changes between policy and mode"
-    With only the FIPS *policy* set, we saw the NIST hybrid first and X25519 gone. In real FIPS *mode* (installed with `fips=1`) the libraries also enforce the provider's rules, and OpenSSH refuses key exchanges it cannot run in that mode. Which hybrids then survive, in TLS and in SSH, is what Lab 7 records. We did not boot a `fips=1` machine for this page.
+    With only the FIPS *policy* set, we saw the NIST hybrid first and X25519 gone. In real FIPS *mode* the libraries also enforce the provider's rules. Here is what survived, observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07:
+
+    ```text
+    s_client, no -groups        Negotiated TLS1.3 group: SecP256r1MLKEM768
+    s_client -groups X25519MLKEM768   Negotiated TLS1.3 group: X25519MLKEM768
+    s_client -groups P-256      Peer Temp Key: ECDH, prime256v1, 256 bits
+    s_client -groups X25519     Call to SSL_CONF_cmd(-groups, X25519) failed
+    ssh -v localhost            kex: algorithm: mlkem768nistp256-sha256
+    ssh -o KexAlgorithms=mlkem768x25519-sha256   no matching key exchange method found
+    ```
+
+    So FIPS mode does not refuse the X25519 hybrid in TLS: asked for by name, against our local P-256 server, it was negotiated. Plain X25519 is refused outright, before any connection. SSH is stricter: sshd offers only the NIST-curve hybrids, so an SSH connection between two FIPS-mode Rocky 10.3 hosts is post-quantum hybrid by default, and `mlkem768x25519-sha256` is refused. FIPS mode also refuses Ed25519 SSH keys, which can lock you out; [module 65](65-ssh-under-the-hood.md) has the details.
 
 <div class="quiz" data-answer="3" markdown>
 
@@ -683,7 +694,7 @@ The FIPS policy file on Rocky 10.3 lists which TLS groups?
 - No hybrids at all, because ML-KEM is not validated
 - `SecP256r1MLKEM768` first, then `X25519MLKEM768` and `SecP384r1MLKEM1024`, then classical NIST curves and finite-field groups, with no X25519
 
-Right. The file still lists the X25519 hybrid, second. What FIPS mode lets through is a separate question you answer on a `fips=1` machine.
+Right. The file still lists the X25519 hybrid, second. On our `fips=1` VM a client could still negotiate it when it asked by name.
 
 </div>
 
@@ -1151,11 +1162,11 @@ A checklist you can copy into a ticket:
 
 !!! lab "Lab 7 (optional): What FIPS mode keeps"
 
-    - **Tier** D: a Rocky 10.3 VM installed with `fips=1`, plus the Lab 2 server on another VM
-    - **Status** Read-along
+    - **Tier** D: a Rocky 10.3 VM booted with `fips=1`, plus the Lab 2 server on another VM
+    - **Status** Tested partly
     - **Time** about 20 minutes
     - **Hardware** two VMs on one network
-    - **Tested on** not run for this page (2026-12-06): we had no `fips=1` machine. The FIPS policy files were captured with the policy set, not in FIPS mode
+    - **Tested on** observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07: step 1 was run. Step 2 was run on the same VM against a local P-256 `s_server` and `ssh localhost`, not against a second VM, so the cross-host part is untested
     - **Promise** [[promise:agreement]]
 
     **Goal:** Record which hybrids a real FIPS-mode machine negotiates and which it refuses.
@@ -1179,7 +1190,7 @@ A checklist you can copy into a ticket:
         done
         ```
 
-    **Check your work:** step 1 should show `1` and `FIPS`. The policy file puts `mlkem768nistp256-sha256` first; write down whether `sshd -T` in FIPS mode agrees. For step 2, write down for each name whether it was negotiated or refused, with the exact message. That record is the point of the lab.
+    **Check your work:** step 1 should show `1` and `FIPS`, and on our VM `sshd -T` started with `mlkem768nistp256-sha256,mlkem1024nistp384-sha384` and had no Curve25519 method. In step 2 we saw both TLS hybrids negotiated, `mlkem768nistp256-sha256 ok`, and `mlkem768x25519-sha256` refused with `no matching key exchange method found`. For step 2, write down for each name whether it was negotiated or refused, with the exact message. That record is the point of the lab.
 
     **Clean up:** nothing to undo. Keep the output in your dossier with the date and the package versions: it is what the policy file cannot tell you.
 
@@ -1187,6 +1198,7 @@ A checklist you can copy into a ticket:
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| SSH login refused after enabling FIPS mode | FIPS mode refuses Ed25519 keys | Authorize an ECDSA P-256 or RSA key before the reboot |
 | "No error, so it is post-quantum" | Silent fallback to X25519 on DEFAULT | Check level 4: `curl -sv` or `ssh -v` |
 | `FUTURE` set "for security", then mirrors and partners fail | Mirrors: `EE certificate key too weak`, because FUTURE needs RSA of 3072 bits or more. Partners: FUTURE allows only hybrids | Go back to DEFAULT; write a custom subpolicy for the specific rule you wanted |
 | `DEFAULT:TEST-PQ` set "to enable post-quantum" | 10.0 advice applied to 10.1 or later | DEFAULT already has the hybrids; TEST-PQ is experimental |
@@ -1286,13 +1298,13 @@ Java and Go (own group lists), and any program given its own group list (`--curv
     - The fallback to classical is silent on DEFAULT. Only level 4 of the funnel (`curl -sv`, `ssh -v`) proves what a connection used.
     - FUTURE is a lockout for classical peers, not a stricter DEFAULT. `FUTURE:NO-PQ` leaves nothing at all.
     - `NO-PQ` is an escape hatch with a ticket and a date. It also removes ML-DSA and, on 10.3, RPM's post-quantum algorithms. A TLS-scoped module is usually enough.
-    - FIPS prefers the NIST-curve hybrids. The policy file does not tell you what FIPS mode or a certificate covers.
+    - FIPS prefers the NIST-curve hybrids. In FIPS mode, TLS still negotiates `X25519MLKEM768` if asked, plain X25519 is refused, and SSH uses `mlkem768nistp256-sha256`. Mode says nothing about a certificate.
     - Java, Go and per-program group lists sit outside the fence. Test them at level 4.
     - Signatures lag: ML-DSA certificates work in a private lab, SSH keys are classical, and Rocky's post-quantum package key is published but unused.
 
 !!! unknown "What nobody outside the project can tell you"
     - **When Rocky starts signing packages with its post-quantum key.** The ML-DSA-87 plus Ed448 key is in the key file and imported by RPM, and the policy allows its algorithm. No date for its first use has been published that we could find. Lab 6 is how you notice the day it happens.
-    - **Not tested by us:** most of this page ran in the official Rocky 10.3 container image, which has no `openssl` command, no SSH and no mirrors. A Rocky 10.3 VM on 2026-12-07 later covered the `s_client` lines, the SSH proof, the NO-PQ SSH check and the FUTURE `dnf` failure; everything else stays as tested in the container. We did not boot a `fips=1` machine, run Rocky 10.0, 10.1 or 10.2, test a real middlebox, or configure ML-KEM in Libreswan. Those steps are marked read-along.
+    - **Not tested by us:** most of this page ran in the official Rocky 10.3 container image, which has no `openssl` command, no SSH and no mirrors. A Rocky 10.3 VM on 2026-12-07 later covered the `s_client` lines, the SSH proof, the NO-PQ SSH check and the FUTURE `dnf` failure; everything else stays as tested in the container. A Rocky 10.3 VM booted with `fips=1` on 2026-12-07 covered Lab 7 on one host. We did not run Rocky 10.0, 10.1 or 10.2, test a real middlebox, or configure ML-KEM in Libreswan. Those steps are marked read-along.
 
 ## Go deeper
 

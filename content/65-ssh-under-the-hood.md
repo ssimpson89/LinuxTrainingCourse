@@ -484,7 +484,7 @@ The four base policies produce different SSH lists. These are the real lines fro
 <div class="matrix__src" markdown>
 
 - **`mlkem768x25519-sha256`**: the `KexAlgorithms` line of `opensshserver.config` under each policy. Re-check: `grep ^KexAlgorithms /etc/crypto-policies/back-ends/opensshserver.config`
-- **`mlkem768nistp256-sha256`**: the same line. The FIPS column was captured with the FIPS policy set, not in FIPS mode.
+- **`mlkem768nistp256-sha256`**: the same line. The FIPS column was captured with the FIPS policy set, then confirmed with `sshd -T` observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07.
 - **`mlkem1024nistp384-sha384`**: the same line.
 - **`curve25519-sha256`**: the same line. The `@libssh.org` alias follows it everywhere it appears.
 - **`ecdh-sha2-nistp256`**: the same line; P-384 and P-521 follow it.
@@ -575,7 +575,7 @@ The rule "client's first choice that the server also lists" decides whether a co
 | Rocky 10.3, DEFAULT | Rocky 10.3, DEFAULT | `mlkem768x25519-sha256` | Yes, hybrid |
 | Rocky 10.3, DEFAULT | Rocky 10.0 with original packages | `curve25519-sha256` | No |
 | Rocky 10.3, DEFAULT | Rocky 9, DEFAULT | `curve25519-sha256` | No |
-| Rocky 10.3, FIPS | Rocky 10.3, FIPS | `mlkem768nistp256-sha256` | Yes, hybrid |
+| Rocky 10.3, FIPS | Rocky 10.3, FIPS | `mlkem768nistp256-sha256` (observed in FIPS mode) | Yes, hybrid |
 | Rocky 10.3, FIPS | Upstream OpenSSH 10.x | `ecdh-sha2-nistp256` | No: upstream lacks the NIST hybrids |
 | Rocky 10.3, FUTURE | Rocky 9, DEFAULT | none | Refused: "no matching key exchange method found" |
 
@@ -651,7 +651,7 @@ Right. Only the exchange is post-quantum. Keys are ECDSA, Ed25519 or RSA, and sn
 
 [[promise:authenticity]] [[state:classical]]
 
-The host key proves the server is the one you met before. Rocky makes the host keys on first boot: the units `sshd-keygen@rsa`, `sshd-keygen@ecdsa` and `sshd-keygen@ed25519` (grouped in `sshd-keygen.target`) create any missing key in `/etc/ssh/`. Private keys are mode `0600`, public keys `0644`. RSA host keys are 3072 bits. On a machine in FIPS mode the Ed25519 key is skipped.
+The host key proves the server is the one you met before. Rocky makes the host keys on first boot: the units `sshd-keygen@rsa`, `sshd-keygen@ecdsa` and `sshd-keygen@ed25519` (grouped in `sshd-keygen.target`) create any missing key in `/etc/ssh/`. Private keys are mode `0600`, public keys `0644`. RSA host keys are 3072 bits. On a machine in FIPS mode sshd skips the Ed25519 key and logs `Ed25519 keys are not allowed in FIPS mode, skipping /etc/ssh/ssh_host_ed25519_key`. `sshd -T` still lists the file as a `hostkey`, so read the journal, not only `sshd -T`.
 
 ### Trust on first use
 
@@ -751,6 +751,21 @@ After the pipe is encrypted, the server asks who you are. With a key, your clien
 - **Ed25519** is the default type for `ssh-keygen` since OpenSSH 9.5, and the one to choose for new keys. It is not allowed in FIPS mode; use ECDSA P-256 there.
 - **ECDSA** keys are allowed everywhere and come first in Rocky's server list.
 - **RSA** keys still work, but only with SHA-2 signatures: `rsa-sha2-256` or `rsa-sha2-512`. They must be at least 2048 bits (3072 on FUTURE).
+
+<!-- ev: capFIPS.txt (journalctl -u sshd, sshd -T, ssh -v, ssh -o KexAlgorithms=mlkem768x25519-sha256, ssh-keygen -t ed25519) | observed | Rocky 10.3 VM booted with fips=1, OpenSSH 9.9p1, 2026-12-07 -->
+!!! evidence "Observed: SSH in real FIPS mode, and the Ed25519 lockout"
+    **Seen on:** a Rocky 10.3 VM, OpenSSH 9.9p1, observed in FIPS mode (fips=1) on a Rocky 10.3 VM, 2026-12-07.
+
+    sshd refused Ed25519 at both ends of authentication. The journal showed:
+
+    ```text
+    sshd[1143]: main: sshd: Ed25519 keys are not allowed in FIPS mode, skipping /etc/ssh/ssh_host_ed25519_key
+    sshd-session[2025]: userauth_pubkey: signature algorithm ssh-ed25519 not in PubkeyAcceptedAlgorithms [preauth]
+    ```
+
+    `sshd -T` listed only ECDSA and `rsa-sha2-*` types in `pubkeyacceptedalgorithms`. `ssh-keygen -t ed25519` printed `ED25519 keys are not allowed in FIPS mode` and exited 255. Key exchange stayed post-quantum: `sshd -T` offered `mlkem768nistp256-sha256,mlkem1024nistp384-sha384`, then the `ecdh-sha2-nistp*` methods and the DH groups, with no Curve25519 at all. `ssh -v localhost` showed `kex: algorithm: mlkem768nistp256-sha256` and `kex: host key algorithm: ecdsa-sha2-nistp256`. Forcing `-o KexAlgorithms=mlkem768x25519-sha256` failed with `no matching key exchange method found`.
+
+    **What this means for you:** if your only login key is Ed25519, you are locked out after the FIPS reboot. Before rebooting, make an ECDSA P-256 key (`ssh-keygen -t ecdsa -b 256`) or an RSA key, add it to `authorized_keys`, and test a login with it.
 
 The name `ssh-rsa` causes endless confusion. As a **key type**, it is the label on every RSA public key, old or new, and that is fine. As a **signature algorithm**, it means RSA with SHA-1, which OpenSSH 8.8 turned off by default in 2021. On Rocky 10 the SHA-1 signature is absent from every policy, LEGACY included. Your RSA key is not broken; only the SHA-1 way of signing with it is gone.
 
@@ -1207,6 +1222,7 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
 |---|---|---|
 | A `Ciphers` line in `50-` or `60-` does nothing | `40-redhat-crypto-policies.conf` set it first | Use `10-` to `39-`, or a subpolicy; prove with `sudo sshd -T` |
 | A user turned PQ off without telling anyone | A `KexAlgorithms` line in `~/.ssh/config`; the client reads the policy last | `ssh -G HOST` shows the effective list |
+| Locked out after the FIPS reboot | Your key is Ed25519; FIPS mode refuses `ssh-ed25519` | Authorize an ECDSA P-256 or RSA key before rebooting; fix from the console |
 | FIPS client to an upstream OpenSSH server is classical | The NIST-curve hybrids are not in upstream OpenSSH | Accept it, or use a Rocky server; check with `ssh -v` |
 | Old RSA key silently not offered | `RequiredRSASize 2048` on both ends | `ssh-keygen -t ed25519` |
 | `StrictHostKeyChecking=no` in scripts | Fixing a first-use prompt the dangerous way | `accept-new`, a trusted `known_hosts`, or host certificates |
@@ -1326,7 +1342,7 @@ What do `DEFAULT:NO-PQ` and `FUTURE:NO-PQ` do to SSH key exchange?
 !!! unknown "What nobody outside the project can tell you"
     - The fingerprint a host *should* have. No file, scanner or policy can tell you that. Only a channel you already trust can: the server's console, your inventory system, or a signed host certificate.
     - When Rocky's OpenSSH will offer post-quantum host and user keys. The IETF drafts are not finished and no OpenSSH release has them. Not public.
-    - Not tested by us: every `ssh`, `sshd`, `ssh-keygen`, `ssh-add` and `ssh-keyscan` command on this page (the 10.3 container image has no OpenSSH), which host key type a Rocky 10.3 client stores on first contact with a Rocky 10.3 server, anything on a VM booted with `fips=1`, a real OpenSSH 10.1 client's warning, and what sshd negotiates under `FUTURE:NO-PQ`. The policy files, the subpolicy, the changelog and the key sizes were captured on Rocky 10.3.
+    - Not tested by us: every `ssh`, `sshd`, `ssh-keygen`, `ssh-add` and `ssh-keyscan` command on this page (the 10.3 container image has no OpenSSH), which host key type a Rocky 10.3 client stores on first contact with a Rocky 10.3 server, anything on a `fips=1` VM beyond the FIPS box above, a real OpenSSH 10.1 client's warning, and what sshd negotiates under `FUTURE:NO-PQ`. The policy files, the subpolicy, the changelog and the key sizes were captured on Rocky 10.3.
 
 ## Go deeper
 
