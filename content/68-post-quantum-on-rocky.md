@@ -603,7 +603,7 @@ The three TLS libraries lost the hybrids; the three SSH files kept them. The two
 
 [[state:hybrid]]
 
-Since Rocky 10.2, `FUTURE` allows only the three hybrid groups, only TLS 1.3, and only the three hybrid SSH key exchanges. It also writes `GSSAPIKeyExchange no`, so Kerberos-based SSH key exchange stops ([module 26](26-centralized-identity.md)). That is a fine policy for a lab where every peer is Rocky 10.2 or later. It is a lockout anywhere else: every Rocky 9 machine, most appliances, many package mirrors and many public sites are classical-only peers.
+Since Rocky 10.2, `FUTURE` allows only the three hybrid groups, only TLS 1.3, and only the three hybrid SSH key exchanges. It also writes `GSSAPIKeyExchange no`, so Kerberos-based SSH key exchange stops ([module 26](26-centralized-identity.md)). That is a fine policy for a lab where every peer is Rocky 10.2 or later. It is a lockout anywhere else: every Rocky 9 machine, most appliances and many public sites are classical-only peers.
 
 We captured the failure with curl, the same library `dnf` downloads with:
 
@@ -616,6 +616,14 @@ curl: (35) TLS connect error: error:0A000410:SSL routines::ssl/tls alert handsha
 ```
 
 The server on port 5030 knew only classical groups. Note what the message does not say: it never mentions post-quantum, ML-KEM or the policy. That is why this failure costs people an afternoon.
+
+FUTURE has a second rule that bites first on a real machine. It requires RSA keys of at least 3072 bits. On a Rocky 10.3 VM on 2026-12-07, Rocky's own mirrors negotiated `X25519MLKEM768` under DEFAULT, so they do speak the hybrid. Their certificate carries a 2048-bit RSA key, though, and under FUTURE `dnf` refused it:
+
+```text
+Curl error (60): SSL peer certificate or SSH remote key was not OK for https://mirrors.rockylinux.org/mirrorlist?arch=x86_64&repo=BaseOS-10 [SSL certificate problem: EE certificate key too weak]
+```
+
+So FUTURE breaks `dnf` because of key size, not because of missing hybrids. A classical-only peer would fail too, with the handshake error above.
 
 ### TEST-PQ, and the one combination never to set
 
@@ -884,9 +892,9 @@ A checklist you can copy into a ticket:
 
 **Symptom.** A hardening ticket set `FUTURE` on a Rocky 10.2 server. The next day `dnf makecache` fails for every mirror, and an integration with a partner API stops.
 
-**Evidence.** `update-crypto-policies --show` prints `FUTURE`. `grep '^Groups' /etc/crypto-policies/back-ends/opensslcnf.config` shows only the three hybrids. A curl to a classical-only server fails with `ssl/tls alert handshake failure`, the error we captured above.
+**Evidence.** `update-crypto-policies --show` prints `FUTURE`. The `dnf` error ends in `[SSL certificate problem: EE certificate key too weak]`, and `curl https://dl.rockylinux.org/` gives `curl: (60) SSL certificate problem: EE certificate key too weak`. The partner API fails differently: `ssl/tls alert handshake failure`.
 
-**Reasoning.** Since 10.2 FUTURE allows only hybrid groups. Any mirror or partner that does not speak a hybrid now has nothing in common with this server. DEFAULT already preferred the hybrid with every peer that could use it, so FUTURE added refusals and no protection.
+**Reasoning.** Two FUTURE rules are at work. The mirrors speak the hybrid (under DEFAULT, `openssl s_client` shows `Negotiated TLS1.3 group: X25519MLKEM768`), but their certificate has a 2048-bit RSA key, and FUTURE demands at least 3072 bits. The partner is classical-only, and since 10.2 FUTURE allows only hybrid groups, so the two have no group in common. DEFAULT already preferred the hybrid with every peer that could use it, so FUTURE added refusals and no protection.
 
 **Fix.** `sudo update-crypto-policies --set DEFAULT`, then restart the services. If the ticket wanted something specific, such as no TLS 1.2, write a small custom subpolicy for that one rule.
 
@@ -906,7 +914,7 @@ A checklist you can copy into a ticket:
     - **Status** Tested partly
     - **Time** about 10 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: every command except the `openssh` version was run; the container has no `openssh` package
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: every command except the `openssh` version was run; the container has no `openssh` package. On a Rocky 10.3 VM on 2026-12-07, `rpm -q` reported `openssh-9.9p1-34.el10_3.rocky.0.1`
     - **Promise** [[promise:agreement]]
 
     **Goal:** Read levels 1 and 2 of the funnel on your machine and record the release.
@@ -942,7 +950,7 @@ A checklist you can copy into a ticket:
     - **Status** Tested partly
     - **Time** about 20 minutes
     - **Hardware** any Rocky 10 VM with the `openssl` package
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the step 3 `curl` line against a self-signed ML-DSA-65 certificate was captured with a Python server; step 4 and the `openssl s_server` and `s_client` commands are read-along, because the image has no `openssl` command
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the step 3 `curl` line against a self-signed ML-DSA-65 certificate was captured with a Python server. On a Rocky 10.3 VM on 2026-12-07, steps 1 and 2 (without the `-addext` option) and the step 3 `s_client` line were captured; step 4 is read-along
     - **Promise** [[promise:agreement]] [[promise:authenticity]]
 
     **Goal:** Watch one connection use a hybrid key exchange and an ML-DSA signature, then force it back to classical.
@@ -972,7 +980,7 @@ A checklist you can copy into a ticket:
 
     4. Repeat both with the classical group forced: add `--curves X25519` to curl and `-groups X25519` to `s_client`.
 
-    **Check your work:** step 3's curl line reads `SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ml-dsa-65`, followed by `SSL certificate verify ok.`, exactly as we captured. In the `s_client` output, find the line that names the negotiated group (`X25519MLKEM768`) and the line that names the peer's signature type (it should mention ML-DSA). We did not capture those two lines, so write down their exact wording. In step 4 expect the group to become `x25519` in curl's line while the signature stays ML-DSA.
+    **Check your work:** step 3's curl line reads `SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ml-dsa-65`, followed by `SSL certificate verify ok.`, exactly as we captured. The `s_client` lines we captured on a 10.3 VM were `Peer signature type: mldsa65` and `Negotiated TLS1.3 group: X25519MLKEM768`, plus `Verify return code: 0 (ok)` with `-CAfile pq.crt`. In step 4 expect the group to become `x25519` in curl's line while the signature stays ML-DSA.
 
     ??? success "What just happened?"
         Step 3 was post-quantum in both public-key jobs. Step 4 changed only the key exchange, which shows the two jobs are independent: the group protects against recording, the signature against impersonation.
@@ -982,10 +990,10 @@ A checklist you can copy into a ticket:
 !!! lab "Lab 3: SSH proof"
 
     - **Tier** A: one Rocky 10 VM with sshd running
-    - **Status** Read-along
+    - **Status** Tested
     - **Time** about 10 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** not run for this page: the container image has no OpenSSH. The policy file in step 1 was captured on Rocky 10.3, 2026-12-06
+    - **Tested on** Rocky 10.3 VM (openssh 9.9p1), 2026-12-07: the `ssh -G`, `sshd -T` and `ssh -v` lines; the policy file in step 1 was captured in the Rocky 10.3 container, 2026-12-06
     - **Promise** [[promise:agreement]]
 
     **Goal:** Walk the SSH funnel from the file to one real connection.
@@ -1004,7 +1012,7 @@ A checklist you can copy into a ticket:
         ssh -v localhost true 2>&1 | grep 'kex: algorithm'
         ```
 
-    **Check your work:** the three lists in step 1 should all start with `mlkem768x25519-sha256`. Step 2 should print a line beginning `debug1: kex: algorithm:` and ending in `mlkem768x25519-sha256`.
+    **Check your work:** the three lists in step 1 should all start with `mlkem768x25519-sha256`. Step 2 should print `debug1: kex: algorithm: mlkem768x25519-sha256`, as it did on our VM.
 
     ??? success "What just happened?"
         Levels 2 and 3 agreed with the policy because nothing overrode it. If `ssh -G` had shown a different first method, a line in `~/.ssh/config` or an early drop-in would be the reason; [module 65](65-ssh-under-the-hood.md#who-decides-the-algorithms) shows how to find it.
@@ -1017,7 +1025,7 @@ A checklist you can copy into a ticket:
     - **Status** Tested partly
     - **Time** about 20 minutes
     - **Hardware** any Rocky 10 VM, 10.3 for the RPM step
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy commands, the file counts and the curl lines were captured; sshd steps are read-along
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy commands, the file counts and the curl lines were captured; the step 4 `sshd -T` line is read-along. On a Rocky 10.3 VM on 2026-12-07, we checked the SSH side of `DEFAULT:NO-PQ`: a new `ssh -v` connection used `curve25519-sha256` straight away
     - **Promise** [[promise:agreement]]
 
     **Goal:** Switch post-quantum off with `NO-PQ`, see what else it switches off, and then do it for TLS only.
@@ -1057,7 +1065,7 @@ A checklist you can copy into a ticket:
     **Check your work:** step 2's curl lines change from `X25519MLKEM768` to `x25519`, and the RPM line shows `"never"` on 10.3. Step 3 fails with `rc=35`. Step 4 prints the counts `0`, `1` and `1` after the three file names, and `sshd -T` still starts with `mlkem768x25519-sha256`. (`sshd -T` reads the files afresh; the running sshd was also restarted by `update-crypto-policies`.)
 
     ??? success "What just happened?"
-        Each new `curl` read the new policy at start, so no reboot was needed on the client side. `NO-PQ` removed ML-DSA too, which broke the ML-DSA server. The TLS-scoped module removed only what the middlebox problem needed.
+        Each new `curl` read the new policy at start, so no reboot was needed on the client side. SSH behaves the same: on our 10.3 VM, the first `ssh -v` after `--set DEFAULT:NO-PQ` printed `kex: algorithm: curve25519-sha256`, before any reboot or manual sshd restart. `NO-PQ` removed ML-DSA too, which broke the ML-DSA server. The TLS-scoped module removed only what the middlebox problem needed.
 
     **Clean up:** `sudo update-crypto-policies --set DEFAULT; sudo rm /etc/crypto-policies/policies/modules/TLS-NO-PQ.pmod`, stop `s_server`, `rm -f ec.key ec.crt`.
 
@@ -1067,7 +1075,7 @@ A checklist you can copy into a ticket:
     - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** a Rocky 10 VM you can afford to break; internet for step 3
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy change and the curl failure against a classical-only local server were captured; `dnf makecache` was not, because no mirror is reachable from the container
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy change and the curl failure against a classical-only local server were captured. Step 3 was tested on a Rocky 10.3 VM on 2026-12-07
     - **Promise** [[promise:agreement]]
 
     **Goal:** Record what a FUTURE lockout looks like, so you recognise it later.
@@ -1094,10 +1102,10 @@ A checklist you can copy into a ticket:
         sudo dnf makecache
         ```
 
-    **Check your work:** the first curl fails with `curl: (35) TLS connect error: error:0A000410:SSL routines::ssl/tls alert handshake failure` and `rc=35`. The second connects (`rc=0`): a per-program setting beat the policy. Step 3 either works (your mirror speaks a hybrid) or fails; write down which, with the mirror name.
+    **Check your work:** the first curl fails with `curl: (35) TLS connect error: error:0A000410:SSL routines::ssl/tls alert handshake failure` and `rc=35`. The second connects (`rc=0`): a per-program setting beat the policy. Step 3 fails. On our Rocky 10.3 VM it printed `Curl error (60): ... [SSL certificate problem: EE certificate key too weak]` for `mirrors.rockylinux.org`.
 
     ??? success "What just happened?"
-        FUTURE removed every classical group. The local server and any classical mirror had nothing in common with the client. Nothing in the message mentions post-quantum, which is the lesson.
+        FUTURE removed every classical group, so the local classical-only server had nothing in common with the client. The mirror failed for a different reason: it speaks the hybrid, but its certificate key is RSA-2048, and FUTURE requires at least 3072 bits. Neither message mentions the policy, which is the lesson.
 
     **Clean up:** `sudo update-crypto-policies --set DEFAULT`, stop `s_server`, `rm -f ec.key ec.crt`.
 
@@ -1107,7 +1115,7 @@ A checklist you can copy into a ticket:
     - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM; internet to install `sequoia-sq`
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the key file, `rpm -q gpg-pubkey` and the signature census were captured; `sq inspect` is read-along, because the package is not in the image
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the key file, `rpm -q gpg-pubkey` and the signature census were captured; `sq inspect` is read-along, because the package is not in the image. On a Rocky 10.3 cloud VM on 2026-12-07, `/usr/bin/sq` was already installed, but `sq inspect` was not run; that VM had only `gpg-pubkey-6fedfc85` imported, and `bash` carried one RSA signature
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Show, with dates, that the post-quantum package key is on your machine and not yet used.
@@ -1134,7 +1142,7 @@ A checklist you can copy into a ticket:
         rpm -q --qf '%{NAME}: %{RSAHEADER:pgpsig}\n' bash openssl-libs crypto-policies
         ```
 
-    **Check your work:** on Rocky 10.3 we saw the `rocky-gpg-keys` package, `2` blocks, and two `gpg-pubkey` entries, `6fedfc85` and `2ebba43f`. `sq inspect` should show one RSA certificate and one ML-DSA-87 plus Ed448 certificate. Step 3 printed `1`, and each package line read `RSA/SHA256, …, Key ID 5b106c736fedfc85`. A `2` in step 3, or a non-RSA line, would mean post-quantum signing has started: date it.
+    **Check your work:** on Rocky 10.3 we saw the `rocky-gpg-keys` package, `2` blocks, and two `gpg-pubkey` entries, `6fedfc85` and `2ebba43f`. `sq inspect` should show one RSA certificate and one ML-DSA-87 plus Ed448 certificate. Step 3 printed `1`, and each package line read `RSA/SHA256, …, Key ID 5b106c736fedfc85`. Our cloud VM differed: only `gpg-pubkey-6fedfc85` (`Release Engineering (Rocky Linux 10)`) was imported, so check yours rather than assume two. If `sq` is already present (it was on our cloud VM), skip the install. A `2` in step 3, or a non-RSA line, would mean post-quantum signing has started: date it. As of 2026-12-07 it had not.
 
     ??? success "What just happened?"
         The verify side is ready: the key is shipped, imported, and allowed by the policy. The sign side has not started. That gap is the module's unknown box.
@@ -1180,7 +1188,7 @@ A checklist you can copy into a ticket:
 | Symptom | Cause | Fix |
 |---|---|---|
 | "No error, so it is post-quantum" | Silent fallback to X25519 on DEFAULT | Check level 4: `curl -sv` or `ssh -v` |
-| `FUTURE` set "for security", then mirrors and partners fail | Since 10.2 FUTURE allows only hybrids | Go back to DEFAULT; write a custom subpolicy for the specific rule you wanted |
+| `FUTURE` set "for security", then mirrors and partners fail | Mirrors: `EE certificate key too weak`, because FUTURE needs RSA of 3072 bits or more. Partners: FUTURE allows only hybrids | Go back to DEFAULT; write a custom subpolicy for the specific rule you wanted |
 | `DEFAULT:TEST-PQ` set "to enable post-quantum" | 10.0 advice applied to 10.1 or later | DEFAULT already has the hybrids; TEST-PQ is experimental |
 | `NO-PQ` set for one middlebox, then ML-DSA services fail | NO-PQ removes signatures too | Use the TLS-scoped `group@TLS = -*MLKEM*` module |
 | `NO-PQ` set, Java service still negotiates a hybrid | Java takes groups from the JDK, not the policy | Configure the JDK itself, then check level 4 |
@@ -1284,7 +1292,7 @@ Java and Go (own group lists), and any program given its own group list (`--curv
 
 !!! unknown "What nobody outside the project can tell you"
     - **When Rocky starts signing packages with its post-quantum key.** The ML-DSA-87 plus Ed448 key is in the key file and imported by RPM, and the policy allows its algorithm. No date for its first use has been published that we could find. Lab 6 is how you notice the day it happens.
-    - **Not tested by us:** nothing on this page ran on a VM. We used the official Rocky 10.3 container image, which has no `openssl` command, no SSH and no mirrors. We did not boot a `fips=1` machine, run Rocky 10.0, 10.1 or 10.2, test a real middlebox, or configure ML-KEM in Libreswan. Those steps are marked read-along.
+    - **Not tested by us:** most of this page ran in the official Rocky 10.3 container image, which has no `openssl` command, no SSH and no mirrors. A Rocky 10.3 VM on 2026-12-07 later covered the `s_client` lines, the SSH proof, the NO-PQ SSH check and the FUTURE `dnf` failure; everything else stays as tested in the container. We did not boot a `fips=1` machine, run Rocky 10.0, 10.1 or 10.2, test a real middlebox, or configure ML-KEM in Libreswan. Those steps are marked read-along.
 
 ## Go deeper
 

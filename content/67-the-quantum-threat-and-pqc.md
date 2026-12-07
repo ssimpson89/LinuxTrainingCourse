@@ -900,7 +900,7 @@ Those two outputs were captured on Rocky 10.3. But the replication goes through 
     - **Status** Tested partly
     - **Time** about 10 minutes
     - **Hardware** any Rocky 10 VM with the `openssl` package
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy steps and the Python fallback were run; the `openssl` command is not in the image, so its steps are read-along
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy steps and the Python fallback were run. Steps 1 and 2 were run on a Rocky 10.3 VM on 2026-12-07 (`OpenSSL 3.5.9 29 Sep 2026`); there we printed only the first ten lines of the signature list, so the twelve SLH-DSA names were not all seen
     - **Promise** [[promise:agreement]]
 
     **Goal:** See that the post-quantum algorithms are in Rocky's library, and that the policy allows them.
@@ -917,6 +917,17 @@ Those two outputs were captured on Rocky 10.3. But the replication goes through 
         ```bash
         openssl list -kem-algorithms
         openssl list -signature-algorithms | grep -i -E 'ML-DSA|SLH-DSA'
+        ```
+
+        On our 10.3 VM the KEM list ended like this:
+
+        ```text
+          { 2.16.840.1.101.3.4.4.2, id-alg-ml-kem-768, ML-KEM-768, MLKEM768 } @ default
+          { 2.16.840.1.101.3.4.4.3, id-alg-ml-kem-1024, ML-KEM-1024, MLKEM1024 } @ default
+          X25519MLKEM768 @ default
+          X448MLKEM1024 @ default
+          SecP256r1MLKEM768 @ default
+          SecP384r1MLKEM1024 @ default
         ```
 
         Look for `ML-KEM-512`, `ML-KEM-768`, `ML-KEM-1024` and four hybrids (`X25519MLKEM768`, `X448MLKEM1024`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) in the first list, and three ML-DSA plus twelve SLH-DSA names in the second. Each name may be printed with its OID and the provider `@ default`.
@@ -959,7 +970,7 @@ Those two outputs were captured on Rocky 10.3. But the replication goes through 
     - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: every size was measured with the same library through Python; the `openssl` command lines are read-along
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: every size was measured with the same library through Python; the `openssl` command lines are read-along. On a Rocky 10.3 VM on 2026-12-07, `openssl genpkey` made ML-DSA-65, SLH-DSA-SHA2-128s and ML-KEM-768 keys without error; the sizes were not measured there
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Measure post-quantum keys and signatures on your own machine and put them next to Ed25519.
@@ -1011,7 +1022,7 @@ Those two outputs were captured on Rocky 10.3. But the replication goes through 
     - **Status** Tested partly
     - **Time** about 10 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: ML-DSA-65 certificates of this shape were built and used in a TLS handshake through the library (module 64); the `openssl` command lines are read-along
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: ML-DSA-65 certificates of this shape were built and used in a TLS handshake through the library (module 64). Step 1 and the first line of step 2 were run on a Rocky 10.3 VM on 2026-12-07; the DER sizes and step 3 were not
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Make a certificate whose key and signature are both post-quantum, and keep it for module 68.
@@ -1038,7 +1049,7 @@ Those two outputs were captured on Rocky 10.3. But the replication goes through 
         openssl x509 -in ec.crt -outform DER | wc -c
         ```
 
-    **Check your work:** step 2 names ML-DSA-65 on both lines, and the certificate is roughly 5.5 KB of DER: a 1,952-byte key plus a 3,309-byte signature plus the usual fields. Module 64's ML-DSA-65 certificates were 5,514 and 5,566 bytes. The P-256 certificate in step 3 is a few hundred bytes.
+    **Check your work:** step 2 names ML-DSA-65 on both lines. On our VM it printed `Signature Algorithm: ML-DSA-65`, `Public Key Algorithm: ML-DSA-65` and `Signature Algorithm: ML-DSA-65` again (the outer signature). Also the certificate is roughly 5.5 KB of DER: a 1,952-byte key plus a 3,309-byte signature plus the usual fields. Module 64's ML-DSA-65 certificates were 5,514 and 5,566 bytes. The P-256 certificate in step 3 is a few hundred bytes.
 
     ??? success "What just happened?"
         You built the authenticity half of a fully post-quantum TLS connection. Rocky's DEFAULT policy already lists `mldsa65` in its TLS signature algorithms, so a Rocky 10.1 or later client can use this certificate today. Module 68 serves it with `openssl s_server` and proves both halves of the handshake.

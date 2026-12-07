@@ -174,7 +174,7 @@ Every crypto question on a Rocky box has three layers of answer. What can this s
 
 </div>
 
-*Each level can only narrow the one above it. Only the last command shows what actually happened. For the TLS line, OpenSSL 3.5's source prints `Negotiated TLS1.3 group: X25519MLKEM768` for a hybrid and a line starting `Peer Temp Key: X25519` for a classical group. We read that in the code; we did not capture it, because the 10.3 image has no `openssl` command.*
+*Each level can only narrow the one above it. Only the last command shows what actually happened. For the TLS line, OpenSSL 3.5's source prints `Negotiated TLS1.3 group: X25519MLKEM768` for a hybrid and a line starting `Peer Temp Key: X25519` for a classical group. We read that in the code, and on a Rocky 10.3 VM on 2026-12-07 we captured both: `Negotiated TLS1.3 group: X25519MLKEM768` by default, and `Peer Temp Key: X25519, 253 bits` with `-groups X25519`.*
 
 The funnel's middle level hides two separate questions, and most "nothing changed" tickets live between them. So when the allowed level surprises you, ask four questions in order:
 
@@ -1047,7 +1047,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
     - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: step 1 was captured; the `openssl` commands in step 2 were not (no `openssl` command in the image)
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: step 1 was captured. Step 2 was run on a Rocky 10.3 VM on 2026-12-07, except the `-provider legacy -provider default` line, which was not
     - **Promise** [[promise:integrity]]
 
     **Goal:** See which providers are loaded, watch MD4 fail, and load the legacy provider for one command only.
@@ -1074,10 +1074,10 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
         ```
 
         1. Look for one provider, `default`, with `status: active`.
-        2. Fails. Look for the word `unsupported` in the error.
+        2. Fails. On our VM it printed `Error setting digest`, then an error line containing `inner_evp_generic_fetch:unsupported` and `Algorithm (MD4 : 95)`.
         3. Look for `ML-KEM-512`, `ML-KEM-768` and `ML-KEM-1024`. On Rocky 10.0 without the preview plug-in this prints nothing.
 
-    **Check your work:** only the default provider is listed, MD4 fails without the options and prints one `MD4(/etc/hostname)=` line with both of them, and the three ML-KEM names are listed.
+    **Check your work:** only the default provider is listed (`name: OpenSSL Default Provider`, `version: 3.5.9`, `status: active` on our VM), MD4 fails without the options and prints one `MD4(/etc/hostname)=` line with both of them, and the three ML-KEM names are listed. Our VM's full KEM list also showed the four hybrids `X25519MLKEM768`, `X448MLKEM1024`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`.
 
     ??? success "What just happened?"
         MD4 lives in the legacy cartridge, which ships but is not loaded. Naming both providers loads legacy next to default for one command. Naming only legacy would load legacy alone, and anything that needs the default provider would then fail too.
@@ -1130,7 +1130,7 @@ Environment=SSLKEYLOGFILE=/var/tmp/tls-keys.log
     - **Status** Tested partly
     - **Time** about 15 minutes, plus a FIPS install if you do the optional part
     - **Hardware** any Rocky 10 VM; a second throwaway VM for Tier D
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the unit file and package steps were captured; nothing was run on a `fips=1` boot
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the unit file and package steps were captured; on a Rocky 10.3 VM on 2026-12-07, `fips_enabled` printed `0`; nothing was run on a `fips=1` boot
     - **Promise** [[promise:integrity]]
 
     **Goal:** Answer three separate questions about a box: which rulebook, which mode, which module.

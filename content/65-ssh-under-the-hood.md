@@ -693,7 +693,7 @@ The same name now shows a different key. Either the server was rebuilt or someon
 
 In words: the first visit writes the server's key into `known_hosts`, a later visit with the same key passes in silence, and a different key under the same name stops the connection.
 
-The prompt above is illustrative: the format is OpenSSH's, the fingerprint belongs to a key we generated for this page. Your prompt may name ECDSA rather than ED25519. The policy does not set the client's host key order (you counted zero `HostKeyAlgorithms` lines in the drill), so the type comes from OpenSSH's built-in order and from what `known_hosts` already holds. Read which type the prompt names, and compare the fingerprint of that type. For automation, `-o StrictHostKeyChecking=accept-new` accepts unknown keys silently but still refuses changed ones. That is much safer than `StrictHostKeyChecking=no`, which accepts anything.
+The prompt above is illustrative: the format is OpenSSH's, the fingerprint belongs to a key we generated for this page. On a Rocky 10.3 VM on 2026-12-07, a first connection with an empty `known_hosts` chose `kex: host key algorithm: ssh-ed25519`, even though the server also had ECDSA and RSA host keys, and `ssh -G` listed `ssh-ed25519` before every `ecdsa-sha2-*` name. Your prompt can still name another type if `known_hosts` already holds one. The policy does not set the client's host key order (you counted zero `HostKeyAlgorithms` lines in the drill), so the type comes from OpenSSH's built-in order and from what `known_hosts` already holds. Read which type the prompt names, and compare the fingerprint of that type. For automation, `-o StrictHostKeyChecking=accept-new` accepts unknown keys silently but still refuses changed ones. That is much safer than `StrictHostKeyChecking=no`, which accepts anything.
 
 ### A fingerprint is just a hash
 
@@ -980,7 +980,7 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
     - **Status** Tested partly
     - **Time** about 20 minutes
     - **Hardware** any Rocky 10 VM with `openssh-server` running
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy-file steps were captured; `ssh` and `sshd` are not in the image
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy-file steps were captured. Steps 1 and 3, and the `ssh -G` and `sshd -T` lines of step 2, were run on a Rocky 10.3 VM (openssh 9.9p1) on 2026-12-07; the `requiredrsasize` line was not grepped there
     - **Promise** [[promise:agreement]]
 
     **Goal:** Check SSH at all three funnel levels and catch the one name that is supported but never allowed.
@@ -1013,7 +1013,15 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
         ssh -v localhost true 2>&1 | grep -E 'kex: algorithm|host key algorithm|cipher:|Authenticated'
         ```
 
-    **Check your work:** `sntrup761x25519-sha512` appears in step 1 and nowhere in steps 2 and 3. Step 3 names `mlkem768x25519-sha256` and `aes256-gcm@openssh.com` with `MAC: <implicit>`.
+    **Check your work:** `sntrup761x25519-sha512` appears in step 1 and nowhere in steps 2 and 3. Step 3 names `mlkem768x25519-sha256` and `aes256-gcm@openssh.com` with `MAC: <implicit>`. On our VM, step 1 printed `OpenSSH_9.9p1, OpenSSL 3.5.9 29 Sep 2026`, and `ssh -Q kex` listed `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com`, `mlkem768x25519-sha256`, `mlkem768nistp256-sha256` and `mlkem1024nistp384-sha384`. Both `ssh -G` and `sshd -T` started their `kexalgorithms` line with the three `mlkem` names, then `curve25519-sha256`, and the `ciphers` line read `aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr,aes128-gcm@openssh.com,aes128-ctr`. Step 3 printed:
+
+    ```text
+    debug1: kex: algorithm: mlkem768x25519-sha256
+    debug1: kex: host key algorithm: ssh-ed25519
+    debug1: kex: server->client cipher: aes256-gcm@openssh.com MAC: <implicit> compression: none
+    debug1: kex: client->server cipher: aes256-gcm@openssh.com MAC: <implicit> compression: none
+    Authenticated to localhost ([::1]:22) using "publickey".
+    ```
 
     **Clean up:** nothing changed. Keep the output for your dossier.
 
@@ -1158,7 +1166,7 @@ If the switch's host key is RSA with 2048 bits, FUTURE's `RequiredRSASize 3072` 
     - **Status** Read-along
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VMs
-    - **Tested on** not run for this page: the container image has no OpenSSH. Whether the agent socket is enabled by default is not verified
+    - **Tested on** not run for this page: the container image has no OpenSSH. On a Rocky 10.3 VM on 2026-12-07, `systemctl is-enabled ssh-agent.socket` (system scope, no `--user`) printed `not-found`; the per-user unit in step 1 was not checked
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Run an agent with a time limit, then reach a second host through a jump host without forwarding the agent.

@@ -720,7 +720,7 @@ modinfo -F signer agentmod  # (3)!
     - **Status** Tested partly
     - **Time** about 30 minutes
     - **Hardware** any Rocky 10 VM; the disk image from module 61 Lab 4 if you kept it
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: steps 1, 3 and 7 were run (step 1 for a test account); steps 2 and 4 to 6 need a booted VM with `cryptsetup` and a Rocky kernel and are read-along
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: steps 1, 3 and 7 were run (step 1 for a test account); steps 2 and 4 to 6 need a booted VM with `cryptsetup` and a Rocky kernel and are read-along. On a Rocky 10.3 cloud VM on 2026-12-07, step 1 printed `256` and `ENCRYPT_METHOD YESCRYPT` (the cloud user's hash field was `!`, a locked password, so no prefix), `bash` carried one RSA OpenPGP signature from key `6fedfc85`, and `cryptsetup` was not installed
     - **Promise** [[promise:secrecy]] [[promise:integrity]] [[promise:authenticity]] [[promise:agreement]]
 
     **Goal:** Walk every door of your own house and write down what each one uses today.
@@ -735,7 +735,7 @@ modinfo -F signer agentmod  # (3)!
         sudo awk -F: -v u="$USER" '$1==u {print substr($2,1,6)}' /etc/shadow
         ```
 
-        Look for `256`, `ENCRYPT_METHOD YESCRYPT` and `$y$j9T`. An account created on Rocky 9 may still show `$6$`.
+        Look for `256`, `ENCRYPT_METHOD YESCRYPT` and `$y$j9T`. An account created on Rocky 9 may still show `$6$`. A cloud image user that logs in only with a key shows `!` instead: it has no password at all.
 
     2. The disk. Reuse the file from module 61 Lab 4, or skip this step:
 

@@ -560,13 +560,13 @@ A release engineer wrote in a forum thread about the August 2026 tool breakage t
 
     **Check it yourself:** open `https://forums.rockylinux.org/t/20744`. Then run `rpm -qp --qf '%{RSAHEADER:pgpsig}\n'` on any new package: every package we checked is RSA-signed.
 
-All packages are still signed with the RSA key: every one we checked on 10.2 on 2026-11-06, and all 137 packages in the Rocky 10.3 image on 2026-12-06. The post-quantum certificate exists in the file; no package carries a signature from it. What `rpm` verifies today is unchanged by the second certificate.
+All packages are still signed with the RSA key: every one we checked on 10.2 on 2026-11-06, and all 137 packages in the Rocky 10.3 image on 2026-12-06. On a Rocky 10.3 VM on 2026-12-07, `bash` still carried a single RSA v4 OpenPGP signature. The post-quantum certificate exists in the file; no package carries a signature from it. What `rpm` verifies today is unchanged by the second certificate.
 
 ### What reads the file and what does not
 
 <!-- ev: FACTBASE-C O-10, O-11, ERRATA E3; labs/final w47 t2.sh t3.sh lab3.sh | observed | Rocky 10.2 containers and a macOS host with GnuPG 2.5.24, 2026-11-06 -->
 !!! evidence "Observed: GnuPG 2.4.5 rejects the file, 2.5.24 skips the second certificate"
-    **Seen on:** Rocky 10.2 containers (GnuPG 2.4.5, rpm 4.19.1.1, dnf 4.20.0) and a macOS host (GnuPG 2.5.24), 2026-11-06.
+    **Seen on:** Rocky 10.2 containers (GnuPG 2.4.5, rpm 4.19.1.1, dnf 4.20.0) and a macOS host (GnuPG 2.5.24), 2026-11-06. A Rocky 10.3 VM (GnuPG 2.4.5) printed the same three error lines for `/etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-10` on 2026-12-07.
 
     ```console
     $ gpg --quiet --show-keys --with-fingerprint key-tree.asc        # GnuPG 2.4.5
@@ -1229,7 +1229,7 @@ Right: OK is relative to the keys you chose to import. It tells you the bytes ar
     - **Status** Tested partly
     - **Time** a few seconds of commands, plus reading
     - **Hardware** any host that runs a Rocky 10.3 container; no network needed except for the optional step 5
-    - **Tested on** the official Rocky 10.3 container, x86_64, 2026-12-06: steps 1 to 3 captured; step 4 (`sq`) not run on 10.3, because the image has no package mirror access here
+    - **Tested on** the official Rocky 10.3 container, x86_64, 2026-12-06: steps 1 to 3 captured; step 4 (`sq`) not run on 10.3, because the image has no package mirror access here. A Rocky 10.3 cloud VM on 2026-12-07 already had `/usr/bin/sq` installed, but `sq inspect` was not run there
 
     **Goal:** Decode Rocky's post-quantum key without GnuPG, compute both fingerprints yourself, and see what the `NO-PQ` policy does to RPM on 10.3.
 
@@ -1293,7 +1293,7 @@ Right: OK is relative to the keys you chose to import. It tells you the bytes ar
 
     4. Optional, read-along on 10.3: with package access, `dnf -y install sequoia-sq`, then `sq inspect $K`. Look for two `Fingerprint` lines equal to the ones from step 2, and `Public-key algo: ML-DSA-87+Ed448` on the second.
 
-    **Check your work:** step 1 prints `rocky-gpg-keys-10.3-1.0.el10.noarch`, `18586`, `2`, two key lines (`6fedfc85-682ae1a9` and `2ebba43f-6a7b0932`), `1`, and six policy lines ending `"always"`. Step 2 prints the seven lines in the evidence box above, with fingerprints `FC22…FC85` and `E336…49E0`. Step 3 prints the `Policy rejects E33684D42EBBA43F` error, `exit status 1` and only `gpg-pubkey-6fedfc85-682ae1a9`; after the switch back, `exit status 0` and both keys.
+    **Check your work:** step 1 prints `rocky-gpg-keys-10.3-1.0.el10.noarch`, `18586`, `2`, two key lines (`6fedfc85-682ae1a9` and `2ebba43f-6a7b0932`), `1`, and six policy lines ending `"always"`. Step 2 prints the seven lines in the evidence box above, with fingerprints `FC22…FC85` and `E336…49E0`. Step 3 prints the `Policy rejects E33684D42EBBA43F` error, `exit status 1` and only `gpg-pubkey-6fedfc85-682ae1a9`; after the switch back, `exit status 0` and both keys. The two `gpg-pubkey` entries in step 1 are what the container showed; a Rocky 10.3 cloud VM on 2026-12-07 had only `gpg-pubkey-6fedfc85-682ae1a9` imported, so your count may differ.
 
     ??? success "What just happened?"
         You read a version 6 certificate with nothing but the Python standard library, and computed the same fingerprints `sq` prints. The key material and signature sizes match ML-DSA-87 plus Ed448 exactly. Then you watched RPM's policy back-end, new in this role on 10.3, refuse to import the post-quantum key under `NO-PQ` while the RSA key still went in. Nothing in this lab touched a package signature, because no Rocky package carries a post-quantum one yet.

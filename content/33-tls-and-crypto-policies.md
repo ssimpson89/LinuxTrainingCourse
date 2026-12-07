@@ -24,7 +24,7 @@ A partner's monitoring system says your API "fails TLS". `curl` from your laptop
     - Configure TLS in **httpd** and **nginx**, automate certificates with **certbot**, and debug with `openssl s_client` and `curl -v`
 
 !!! note "What was captured for this page"
-    The policy files, module lists, `update-crypto-policies` output, curl lines and TLS handshake sizes on this page were captured in the official Rocky 10.3 container image on 2026-12-06. That image has no `openssl` command, so `openssl` output here is realistic OpenSSL 3.5 output, not a capture. Blocks titled "Example (illustrative)" say so explicitly.
+    The policy files, module lists, `update-crypto-policies` output, curl lines and TLS handshake sizes on this page were captured in the official Rocky 10.3 container image on 2026-12-06. That image has no `openssl` command. The `openssl s_client` lines and the ML-DSA certificate in the post-quantum section were later captured on a Rocky 10.3 VM (AWS) on 2026-12-07, and the FUTURE `dnf` failure too. Other `openssl` output is realistic OpenSSL 3.5 output, not a capture. Blocks titled "Example (illustrative)" say so explicitly.
 
 ## The big picture
 
@@ -436,7 +436,7 @@ lrwxrwxrwx 1 root root 42 Dec  6 22:00 java.config -> /usr/share/crypto-policies
 Captured in a Rocky 10.3 container on 2026-12-06. On a real VM each mode string ends in a dot (`lrwxrwxrwx.`), the sign of an SELinux label. The directory holds 13 back-end files on 10.3, from `bind.config` to `sequoia.config`.
 
 !!! warning "FUTURE on Rocky 10.2+ can break dnf"
-    Since Rocky 10.2, `FUTURE` allows **only TLS 1.3 with hybrid ML-KEM** key exchange (in 10.1 the hybrids are merely preferred). Any server that doesn't offer `X25519MLKEM768` or a sibling hybrid (many package mirrors, APIs and appliances today) can no longer complete a handshake, so `dnf` may fail against some mirrors. The error is a bare `handshake failure` that never mentions post-quantum. Even on 10.0 and 10.1, FUTURE rejects every server whose certificate chain uses 2048-bit RSA. Test your real dependencies before switching a production host to FUTURE. [Post-quantum TLS on Rocky 10](#post-quantum-tls-on-rocky-10) below has the captured error.
+    Since Rocky 10.2, `FUTURE` allows **only TLS 1.3 with hybrid ML-KEM** key exchange (in 10.1 the hybrids are merely preferred). Any server that doesn't offer `X25519MLKEM768` or a sibling hybrid (many APIs and appliances today) can no longer complete a handshake. The error is a bare `handshake failure` that never mentions post-quantum. FUTURE also rejects every server whose certificate uses an RSA key shorter than 3072 bits, and that is what breaks `dnf`. On a Rocky 10.3 VM on 2026-12-07, Rocky's mirrors negotiated `X25519MLKEM768` under DEFAULT, but under FUTURE `dnf makecache` failed with `Curl error (60): ... [SSL certificate problem: EE certificate key too weak]`, because the mirrors' certificate is RSA-2048. Test your real dependencies before switching a production host to FUTURE. [Post-quantum TLS on Rocky 10](#post-quantum-tls-on-rocky-10) below has the captured error.
 
 That note matters: libraries read the policy **when a program starts**. A running httpd keeps the old policy until it restarts. Either restart the affected services or reboot.
 
@@ -605,13 +605,19 @@ $ curl -v --cacert ca.crt https://web.lab.example:4433/ 2>&1 | grep 'SSL connect
 
 Read it left to right: protocol, suite, **group** (the key exchange), and the type of the server's certificate key. `X25519MLKEM768` in the third field means hybrid. `x25519` or `secp256r1` there means classical.
 
-`openssl s_client` answers the same question. The Rocky 10.3 image we tested has no `openssl` command, so this block shows the lines to look for, not captured output:
+`openssl s_client` answers the same question. This was captured on a Rocky 10.3 VM on 2026-12-07, against a local `openssl s_server` with a self-signed P-256 certificate, first with the defaults and then offering only X25519:
 
-```text title="Example (illustrative)"
-$ openssl s_client -connect web.lab.example:443 -servername web.lab.example </dev/null 2>/dev/null \
-    | grep -E 'Negotiated|Temp Key|Cipher is'
+```console
+$ openssl s_client -connect localhost:4433 -servername localhost -CAfile ec.crt </dev/null 2>/dev/null \
+    | grep -E 'Negotiated|Temp Key|Peer signature|Verify return|^New,|Protocol'
+Peer signature type: ecdsa_secp256r1_sha256
 Negotiated TLS1.3 group: X25519MLKEM768
 New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Verify return code: 0 (ok)
+$ openssl s_client -connect localhost:4433 -groups X25519 -CAfile ec.crt </dev/null 2>/dev/null \
+    | grep -E 'Negotiated|Temp Key'
+Peer Temp Key: X25519, 253 bits
 ```
 
 ??? tip "Why the s_client line changes"
@@ -783,15 +789,18 @@ mldsa87
 ```
 
 ??? question "For the curious: make an ML-DSA certificate"
-    OpenSSL 3.5 can create ML-DSA keys and certificates. We did not capture this command, because the Rocky 10.3 image we tested has no `openssl` command (module 68 built its ML-DSA-65 certificate through the same library instead):
+    OpenSSL 3.5 can create ML-DSA keys and certificates. Captured on a Rocky 10.3 VM on 2026-12-07:
 
-    ```text title="Example (illustrative)"
-    $ openssl req -x509 -newkey mldsa65 -nodes -keyout pq.key -out pq.crt \
-        -days 30 -subj "/CN=pq.lab.example"
-    $ openssl x509 -in pq.crt -noout -text | grep -E 'Signature Algorithm|Public Key Algorithm' | head -2
+    ```console
+    $ openssl genpkey -algorithm ML-DSA-65 -out mldsa.pem
+    $ openssl req -x509 -new -key mldsa.pem -subj /CN=pq.lab.example -days 7 -out pq.crt
+    $ openssl x509 -in pq.crt -noout -text | grep -E 'Signature Algorithm|Public Key Algorithm' | head -3
+            Signature Algorithm: ML-DSA-65
+                Public Key Algorithm: ML-DSA-65
+        Signature Algorithm: ML-DSA-65
     ```
 
-    Look for `ML-DSA-65` on both lines. Served to a curl client on DEFAULT, the connection line ends in `id-ml-dsa-65`: a hybrid key exchange and a post-quantum signature in one handshake. A single self-signed ML-DSA-65 certificate made a 5,508-byte Certificate message in that capture. [Module 64](64-tls-under-the-hood.md#what-a-post-quantum-certificate-chain-would-cost) prices a whole chain, and [module 68](68-post-quantum-on-rocky.md#post-quantum-certificates-fine-in-your-lab-absent-on-the-internet) has the end-to-end capture.
+    `ML-DSA-65` appears on every line. Served to a curl client on DEFAULT, the connection line ends in `id-ml-dsa-65`: a hybrid key exchange and a post-quantum signature in one handshake. A single self-signed ML-DSA-65 certificate made a 5,508-byte Certificate message in that capture. [Module 64](64-tls-under-the-hood.md#what-a-post-quantum-certificate-chain-would-cost) prices a whole chain, and [module 68](68-post-quantum-on-rocky.md#post-quantum-certificates-fine-in-your-lab-absent-on-the-internet) has the end-to-end capture.
 
 Package signatures are a separate story: Rocky has published a post-quantum signing key, and packages still carry RSA signatures. [Module 47](47-trust-signatures-and-keys.md#two-key-files-with-one-name-and-a-certificate-gnupg-cannot-read) and [module 68](68-post-quantum-on-rocky.md#signatures-the-slow-half) cover it.
 
@@ -1162,7 +1171,7 @@ pkcs11:id=%9E%42%…;type=cert
     - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any machine that runs a Rocky 10 VM
-    - **Tested on** Rocky 10.3 container image, 2026-12-06: the policy lines in steps 2 and 5 and the curl line format were captured; the httpd and `openssl s_client` steps were not run
+    - **Tested on** Rocky 10.3 container image, 2026-12-06: the policy lines in steps 2 and 5 and the curl line format were captured. On a Rocky 10.3 VM on 2026-12-07, the step 3 and step 4 `s_client` lines (default, then `-groups X25519`) were captured against a local `openssl s_server`, not httpd; the httpd steps were not run
 
     **Goal:** Walk the four funnel levels on your own httpd, then switch post-quantum off and watch every level change.
 
@@ -1218,13 +1227,13 @@ pkcs11:id=%9E%42%…;type=cert
     - **Status** Read-along
     - **Time** about 20 minutes
     - **Hardware** any machine that runs a Rocky 10 VM
-    - **Tested on** not run for this revision; the FUTURE policy lines it relies on were captured on Rocky 10.3, 2026-12-06
+    - **Tested on** not run for this revision; the FUTURE policy lines it relies on were captured on Rocky 10.3, 2026-12-06. On a Rocky 10.3 VM on 2026-12-07, FUTURE made `curl` print exactly the step 1 error, `curl: (60) SSL certificate problem: EE certificate key too weak`, against an RSA-2048 public server; the httpd steps themselves were not run
 
     **Goal:** See a crypto policy reject a certificate that DEFAULT accepts, then fix it properly.
 
     **You'll need:** Lab 1 (the web certificate uses a 2048-bit RSA key).
 
-    Don't run `dnf` while FUTURE is active on Rocky 10.2+: some mirrors can't complete a hybrid ML-KEM handshake (see the warning above). The cleanup step switches back to DEFAULT.
+    Don't run `dnf` while FUTURE is active: Rocky's mirrors use a 2048-bit RSA certificate, which FUTURE rejects as `EE certificate key too weak` (see the warning above). The cleanup step switches back to DEFAULT.
 
     1. Switch the policy, but don't restart httpd yet:
 

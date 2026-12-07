@@ -1024,7 +1024,7 @@ Most policy changes are made for the wrong reason. Walk the tree before you type
     - **Status** Tested partly
     - **Time** about 30 minutes
     - **Hardware** a Rocky 10 VM with `openssh-server` and `openssl` installed
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy switches and the back-end lines were captured; `sshd`, the `openssl` command and `dnf` network access were not available there
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the policy switches and the back-end lines were captured; `sshd`, the `openssl` command and `dnf` network access were not available there. On a Rocky 10.3 VM on 2026-12-07, step 2 (`dnf makecache` under FUTURE) and the DEFAULT `sshd -T` line of step 3 were captured; the LEGACY and FUTURE `sshd -T` lines were not
     - **Promise** [[promise:agreement]]
 
     **Goal:** Watch the same three lists change as you move from LEGACY to FUTURE and back.
@@ -1045,9 +1045,9 @@ Most policy changes are made for the wrong reason. Walk the tree before you type
         2. Under FUTURE, look for only the three `mlkem` names.
         3. Through Python we counted 61 suites on LEGACY and 9 on FUTURE (Rocky 10.3). Write down your counts.
 
-    2. You are now on FUTURE. Test the package mirrors: `sudo dnf makecache`. Write down whether it works. Under FUTURE, dnf can reach only mirrors that speak TLS 1.3 with a hybrid group. We could not test this.
+    2. You are now on FUTURE. Test the package mirrors: `sudo dnf makecache`. Write down whether it works. On a Rocky 10.3 VM on 2026-12-07 it failed with `[SSL certificate problem: EE certificate key too weak]`. Rocky's mirrors do speak the hybrid, but their certificate has a 2048-bit RSA key, and FUTURE requires at least 3072 bits.
 
-    3. Return with `sudo update-crypto-policies --set DEFAULT` and `sudo systemctl restart sshd`. Record the same two lines (hybrids first, then classical; we counted 53 suites through Python), then run `update-crypto-policies --is-applied`.
+    3. Return with `sudo update-crypto-policies --set DEFAULT` and `sudo systemctl restart sshd`. Record the same two lines (hybrids first, then classical; on our VM `sshd -T` printed `kexalgorithms mlkem768x25519-sha256,mlkem768nistp256-sha256,mlkem1024nistp384-sha384,curve25519-sha256,…`; we counted 53 suites through Python), then run `update-crypto-policies --is-applied`.
 
     **Check your work:** the last command prints "The configured policy is applied", and your notes show three different `kexalgorithms` lines.
 

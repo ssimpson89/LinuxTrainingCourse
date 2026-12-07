@@ -612,7 +612,7 @@ On a host joined to Active Directory, `NO-HMAC-SHA1` also removes the two `-sha1
 
 Note the message `--set` printed above: each program reads the policy when it starts. `--set` restarts sshd, BIND and Libreswan for you if they are running (the script is `/usr/share/crypto-policies/reload-cmds.sh`). Everything else keeps its old lists until you restart it: httpd, nginx, Postfix, Java services. New client commands such as `curl` or `ssh` pick up the change at once. A reboot is the simplest way to be sure every daemon did.
 
-Switch back to `DEFAULT` right away on a lab VM. Under `FUTURE`, even `dnf` fails against any mirror that does not offer a hybrid group, and the error never mentions post-quantum. [Module 68](68-post-quantum-on-rocky.md#future-a-lockout-not-a-stricter-default) shows that failure captured.
+Switch back to `DEFAULT` right away on a lab VM. Under `FUTURE`, even `dnf` fails. Rocky's mirrors speak the hybrid, but their certificate has a 2048-bit RSA key, and FUTURE requires at least 3072 bits. The error says `EE certificate key too weak` and never mentions the policy. [Module 68](68-post-quantum-on-rocky.md#future-a-lockout-not-a-stricter-default) shows that failure captured.
 
 ??? question "Under the hood: what a policy really is"
     A policy is a small text file of algorithm lists (`/usr/share/crypto-policies/policies/DEFAULT.pol`) plus optional subpolicy modules (`.pmod`). `update-crypto-policies` compiles them into one config snippet per library, in that library's own syntax, under `/etc/crypto-policies/back-ends/`. Each library is set up to read its snippet. For SSH the wiring is two include lines:
@@ -1305,7 +1305,7 @@ maxauthtries 3
     - **Status** Tested partly
     - **Time** about 10 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** Rocky 10.3 official container image, 2026-12-06: the `update-crypto-policies` and `grep` commands; not `sshd -T` or `ssh -v`, because the container has no OpenSSH
+    - **Tested on** Rocky 10.3 official container image, 2026-12-06: the `update-crypto-policies` and `grep` commands. The step 1 `sshd -T` and `ssh -v` lines were captured on a Rocky 10.3 VM on 2026-12-07; the step 2 `sshd -T` line was not
 
     **Goal:** Prove that SSH and TLS prefer the post-quantum hybrid, then replace the Rocky 9 habit `NO-SHA1` with the Rocky 10.3 switch.
 
@@ -1327,7 +1327,7 @@ maxauthtries 3
         sudo sshd -T | grep '^macs '
         ```
 
-    **Check your work:** step 1 prints `DEFAULT`, "The configured policy matches the generated policy" and `Groups = *?X25519MLKEM768`. The `kexalgorithms` line starts with `mlkem768x25519-sha256`, and the `kex: algorithm` debug line names it (the login itself may fail in batch mode; the key exchange comes first). In step 2, `NO-SHA1` is refused with `Unknown policy` and `exit: 1`, the `grep -c` prints `0`, and the `macs` line has no `hmac-sha1`.
+    **Check your work:** step 1 prints `DEFAULT`, "The configured policy matches the generated policy" and `Groups = *?X25519MLKEM768`. The `kexalgorithms` line starts with `mlkem768x25519-sha256`, and the `kex: algorithm` debug line names it (the login itself may fail in batch mode; the key exchange comes first). On our VM that line read `debug1: kex: algorithm: mlkem768x25519-sha256`, and the DEFAULT `macs` line still listed `hmac-sha1-etm@openssh.com` and `hmac-sha1`. In step 2, `NO-SHA1` is refused with `Unknown policy` and `exit: 1`, the `grep -c` prints `0`, and the `macs` line has no `hmac-sha1`.
 
     ??? success "What just happened?"
         The back-end files are the rulebook; `sshd -T` and `ssh -v` are the proof. You did not restart sshd in step 2: `update-crypto-policies --set` runs `reload-cmds.sh`, which restarts a running sshd. httpd or nginx would still need a restart of their own.

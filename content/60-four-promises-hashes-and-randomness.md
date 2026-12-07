@@ -270,7 +270,7 @@ Three commands show the whole story. Read the kernel's counter, take some bytes,
 
     **Check it yourself:** Lab 1 runs all three. Your random bytes will differ, which is the point. The million bytes from `/dev/random` arrive at once, with no wait.
 
-`entropy_avail` reads 256 and stays there. It is not a fuel gauge that drains as programs read random bytes. Old advice told you to watch it and to install a daemon such as `haveged` when it dropped. On Rocky 10 there is nothing to watch: once seeded, the generator is fine, and reading from it costs nothing.
+`entropy_avail` reads 256 and stays there. It is not a fuel gauge that drains as programs read random bytes. Old advice told you to watch it and to install a daemon such as `haveged` when it dropped. On Rocky 10 there is nothing to watch: once seeded, the generator is fine, and reading from it costs nothing. Some images ship such a daemon anyway: on a Rocky 10.3 AWS VM on 2026-12-07, `entropy_avail` read `256` and `systemctl is-enabled rngd` printed `enabled`. That does no harm, but it is not a sign you need one.
 
 The one real risk is **early boot**. A VM cloned from an image, or a tiny device with no good noise sources, may ask for random bytes before the generator is seeded. `getrandom()` handles this by waiting until it is ready, which is why it is the right interface for new code. In practice you see this as a short pause at first boot, not as a security problem.
 
@@ -816,7 +816,7 @@ gpg: BAD signature from "…"
     - **Status** Tested partly
     - **Time** about 10 minutes
     - **Hardware** any Rocky 10.3 VM; the captured steps ran in a container on a 4-vCPU x86_64 host
-    - **Tested on** Rocky 10.3 container (`rockylinux/rockylinux:10.3`), steps 1, 2 and 4, 2026-12-06; step 3 not run (no `openssl` command in the image)
+    - **Tested on** Rocky 10.3 container (`rockylinux/rockylinux:10.3`), steps 1, 2 and 4, 2026-12-06. On a Rocky 10.3 VM on 2026-12-07, `entropy_avail` printed `256` and `openssl rand -hex 16` printed 32 hex characters (step 3 with a shorter length); `poolsize` and step 4 were not rerun there
     - **Promise** feeds all four
 
     **Goal:** Take random bytes from each door, and prove to yourself that the generator does not run out.
@@ -862,7 +862,7 @@ gpg: BAD signature from "…"
     - **Status** Tested partly
     - **Time** about 10 minutes
     - **Hardware** any Rocky 10.3 VM
-    - **Tested on** Rocky 10.3 container (`rockylinux/rockylinux:10.3`), steps 1 to 3, 2026-12-06; step 4 not run (no `openssl` command in the image)
+    - **Tested on** Rocky 10.3 container (`rockylinux/rockylinux:10.3`), steps 1 to 3, 2026-12-06; step 4 tested on a Rocky 10.3 VM on 2026-12-07
     - **Promise** Integrity
 
     **Goal:** See one changed letter change the whole digest, and count how much changed.
@@ -901,7 +901,7 @@ gpg: BAD signature from "…"
         echo -n hello | openssl dgst -sha3-256
         ```
 
-    **Check your work:** step 1 prints `2cf24dba…9824` and `fdd7585e…4ce7`. Step 2 prints `63 of 64 hex characters differ` and `131 of 256 bits differ`. Step 3 prints `3338be69…f392`. Step 4 prints the same 64 hex characters as step 3, after `= `. About half the bits flipped; almost all hex characters changed.
+    **Check your work:** step 1 prints `2cf24dba…9824` and `fdd7585e…4ce7`. Step 2 prints `63 of 64 hex characters differ` and `131 of 256 bits differ`. Step 3 prints `3338be69…f392`. Step 4 prints `SHA3-256(stdin)= 3338be69…f392`, the same 64 hex characters as step 3. About half the bits flipped; almost all hex characters changed.
 
     ??? success "What just happened?"
         A one-letter change flipped 131 of 256 bits, close to the half you expect from a good hash. Almost every hex character changed because each holds four bits, and all four would have to match by chance. SHA-3 gives a completely different digest from SHA-256 for the same input: different design, different output.

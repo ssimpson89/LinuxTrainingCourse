@@ -1051,10 +1051,10 @@ The public-key bits are the values Rocky's OpenSSL itself reports for each key t
 !!! lab "Lab 3: The same ideas with SSH tools"
 
     - **Tier** A: one Rocky 10 VM, no root needed
-    - **Status** Read-along
+    - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM with `openssh-clients` (installed by default)
-    - **Tested on** not run for this page: the container image has no `ssh-keygen`; the expected tokens come from OpenSSH's documented output
+    - **Tested on** Rocky 10.3 VM, 2026-12-07: an Ed25519 key and the step 2 `-Y sign` were captured, plus a check with `-Y check-novalidate` instead of the allowed-signers `-Y verify`. Step 1's fingerprint comparison and step 3 were not run; their tokens come from OpenSSH's documented output
     - **Promise** [[promise:authenticity]]
 
     **Goal:** Make an SSH key pair, see that its fingerprint is just a hash of the public key, and sign and verify a file with `ssh-keygen`.
@@ -1081,6 +1081,15 @@ The public-key bits are the values Rocky's OpenSSL itself reports for each key t
 
         1. `-n file` is the namespace. A signature made for `file` cannot be passed off as one made for another purpose, such as `git`.
 
+        On our VM the sign step printed:
+
+        ```text
+        Signing file notes.txt
+        Write signature to notes.txt.sig
+        ```
+
+        (We captured it with a file named `f`; the file name is the only difference.)
+
     3. Verify, then tamper and verify again:
 
         ```bash
@@ -1090,7 +1099,7 @@ The public-key bits are the values Rocky's OpenSSL itself reports for each key t
         echo "exit status: $?"
         ```
 
-    **Check your work:** in step 1, `ssh-keygen -lf` prints a line starting `256 SHA256:` and ending `lab62 (ED25519)`, and the `python3` line prints the same `SHA256:` string. In step 3, the first verify prints a line starting `Good "file" signature for lab62`; the second does not, and its exit status is not 0.
+    **Check your work:** in step 1, `ssh-keygen -lf` prints a line starting `256 SHA256:` and ending `lab62 (ED25519)`, and the `python3` line prints the same `SHA256:` string. In step 3, the first verify prints a line starting `Good "file" signature for lab62`. (Our `-Y check-novalidate` run, which skips the allowed-signers file, printed `Good "file" signature with ED25519 key SHA256:…` instead.) the second does not, and its exit status is not 0.
 
     ??? success "What just happened?"
         A fingerprint is a hash of the public key, nothing more, so anyone can compute it and it proves nothing about who holds the private key. The `-Y sign` signature did prove that: only the private key could make it, and the allowed signers file told `ssh-keygen` which public key to trust for the name `lab62`. During an SSH login the same kind of signature is what proves the server holds its host key.
@@ -1139,7 +1148,7 @@ The public-key bits are the values Rocky's OpenSSL itself reports for each key t
     - **Status** Tested partly
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10.1 or later VM (Rocky 10.0's OpenSSL has no ML-KEM)
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: key and ciphertext sizes and the encapsulate and decapsulate round trip were captured from the same `libcrypto` through `ctypes`; the `openssl` commands were not run, and the `-encap` and `-decap` options are shown only for you to confirm on your VM
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: key and ciphertext sizes and the encapsulate and decapsulate round trip were captured from the same `libcrypto` through `ctypes`; the `openssl` commands were not run there. On a Rocky 10.3 VM on 2026-12-07, `openssl genpkey -algorithm ML-KEM-768` worked and `openssl pkey -noout -text` printed `ML-KEM-768 Private-Key:`; the DER sizes were not measured there, and the `-encap` and `-decap` options are shown only for you to confirm on your VM
     - **Promise** [[promise:agreement]]
 
     **Goal:** Make an ML-KEM-768 key, compare its public key with X25519's, and, if your `openssl` supports it, do one encapsulation by hand.

@@ -1038,7 +1038,7 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
     - **Status** Tested partly
     - **Time** about 10 minutes
     - **Hardware** any x86_64 Rocky 10 VM (on aarch64, look for `aes` and `pmull` in the `Features` line instead)
-    - **Tested on** Rocky 10.3 official container on our build host, 2026-12-06: steps 2 and 3 were run; the `openssl speed` commands in step 1 were not run
+    - **Tested on** Rocky 10.3 official container on our build host, 2026-12-06: steps 2 and 3 were run. The step 1 AES-256-GCM command was run on a Rocky 10.3 VM (AWS) on 2026-12-07; the SHA-256 line was not
     - **Promise** [[promise:secrecy]]
 
     **Goal:** Measure AES-GCM against SHA-256, then find out whether your CPU does AES in hardware.
@@ -1064,7 +1064,14 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         /lib64/ld-linux-x86-64.so.2 --help | grep x86-64-v
         ```
 
-    **Check your work:** in step 1, each command ends with a table headed by block sizes from `16 bytes` to `16384 bytes`, with figures in thousands of bytes per second. Compare the `16384 bytes` column: AES-256-GCM should be several times faster than SHA-256 if your CPU has AES-NI. Step 2 should list `aes` and `pclmulqdq`. If it does not, note that, and read the slow-VM story. Step 3 shows `x86-64-v3 (supported, searched)` on every machine that runs Rocky 10.
+    **Check your work:** in step 1, each command ends with a table headed by block sizes from `16 bytes` to `16384 bytes`, with figures in thousands of bytes per second. On our AWS VM the AES-256-GCM row read:
+
+    ```text
+    type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+    AES-256-GCM      53114.65k   200428.74k   666707.52k  1663920.13k  3064913.92k  3313440.58k
+    ```
+
+    That is about 3.3 GB per second at 16 KiB. Compare the `16384 bytes` column: AES-256-GCM should be several times faster than SHA-256 if your CPU has AES-NI. Step 2 should list `aes` and `pclmulqdq`. If it does not, note that, and read the slow-VM story. Step 3 shows `x86-64-v3 (supported, searched)` on every machine that runs Rocky 10.
 
     ??? success "What just happened?"
         OpenSSL picked hardware AES because the CPU advertised it. Step 3 proved the CPU meets Rocky 10's level, and step 2 proved separately whether it has AES instructions. Two different questions.
@@ -1077,7 +1084,7 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
     - **Status** Read-along
     - **Time** about 15 minutes
     - **Hardware** any Rocky 10 VM with 1 GiB of free RAM (argon2id is memory-hungry on purpose)
-    - **Tested on** not run for this page (checked 2026-12-06): the Rocky 10.3 container image has no `cryptsetup` and cannot map devices; the expected tokens match the `luksDump` output in module 10
+    - **Tested on** not run for this page (checked 2026-12-06): the Rocky 10.3 container image has no `cryptsetup` and cannot map devices, and the Rocky 10.3 cloud VM we used on 2026-12-07 did not have it installed either (`sudo dnf install cryptsetup`); the expected tokens match the `luksDump` output in module 10
     - **Promise** [[promise:secrecy]]
 
     **Goal:** Make a throwaway LUKS2 volume in a file and read its cipher, key size and PBKDF.
@@ -1119,10 +1126,10 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
 !!! lab "Lab 5: The refused shortcut"
 
     - **Tier** A: one Rocky 10 VM, no root needed
-    - **Status** Read-along
+    - **Status** Tested partly
     - **Time** about 10 minutes
     - **Hardware** any Rocky 10 VM
-    - **Tested on** not run for this page (checked 2026-12-06): the Rocky 10.3 container image has neither the `openssl` command nor `gpg`
+    - **Tested on** Rocky 10.3 VM, 2026-12-07: the step 1 refusal was captured (with `-pbkdf2 -pass` in place of `-K` and `-iv`; the error is the same). The GnuPG steps were not run
     - **Promise** [[promise:secrecy]] [[promise:integrity]]
 
     **Goal:** See `openssl enc` refuse an AEAD mode, then encrypt a file with a tool that adds a tamper check.
@@ -1160,7 +1167,7 @@ One trap catches people who know Rocky 10's CPU requirement. Rocky 10 on x86_64 
         gpg --decrypt bad.gpg
         ```
 
-    **Check your work:** step 1 prints an error that mentions AEAD and a non-zero exit status, and `notes.enc` is missing or empty. Copy the exact error line into your dossier. In step 3, the data packet line reads either `:aead encrypted packet:` or `:encrypted data packet:` followed by an `mdc_method` line. Both mean the file carries a tamper check. Step 4 ends with an error about the message's integrity (the wording depends on the packet type) and a non-zero exit status; check it with `echo $?`. Treat any text printed before that error as untrusted, because that is exactly what the error says. If the byte you hit already was `00`, pick `seek` one lower and repeat.
+    **Check your work:** step 1 prints `enc: AEAD ciphers not supported` and `enc: Use -help for summary.`, then a non-zero exit status, and `notes.enc` is missing or empty. In step 3, the data packet line reads either `:aead encrypted packet:` or `:encrypted data packet:` followed by an `mdc_method` line. Both mean the file carries a tamper check. Step 4 ends with an error about the message's integrity (the wording depends on the packet type) and a non-zero exit status; check it with `echo $?`. Treat any text printed before that error as untrusted, because that is exactly what the error says. If the byte you hit already was `00`, pick `seek` one lower and repeat.
 
     ??? success "What just happened?"
         `openssl enc` refuses AEAD modes because it has no way to store and check a tag safely. GnuPG wraps the data in a packet that is integrity-protected (an AEAD packet, or a packet with a modification detection code), so a changed byte makes decryption fail instead of returning altered text.

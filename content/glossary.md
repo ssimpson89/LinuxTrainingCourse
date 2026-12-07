@@ -409,7 +409,7 @@ This glossary has 464 terms.
 :   The file `/etc/fstab` listing filesystems to mount at boot. A mistake here can drop the system into emergency mode. See [module 09](09-disks-and-filesystems.md).
 
 **FUTURE (crypto policy)**
-:   The strictest base crypto policy. Since Rocky 10.2 it allows only TLS 1.3, only the three hybrid ML-KEM groups in TLS, only hybrid key exchange in SSH, and RSA keys of 3072 bits or more. So it refuses every classical-only peer: Rocky 9 machines, many mirrors, appliances and public sites. It is a lockout, not a stronger DEFAULT. See [module 68](68-post-quantum-on-rocky.md). More in [module 66](66-the-algorithm-catalog.md).
+:   The strictest base crypto policy. Since Rocky 10.2 it allows only TLS 1.3, only the three hybrid ML-KEM groups in TLS, only hybrid key exchange in SSH, and RSA keys of 3072 bits or more. So it refuses every classical-only peer (Rocky 9 machines, many appliances and public sites) and every RSA-2048 certificate, including the one on Rocky's own mirrors, so `dnf` fails under it. It is a lockout, not a stronger DEFAULT. See [module 68](68-post-quantum-on-rocky.md). More in [module 66](66-the-algorithm-catalog.md).
 
 **Future forgery**
 :   The second quantum risk, beside harvest now, decrypt later. Once a CRQC exists, an attacker can compute a private key from its public key and sign anything under it. It threatens keys that must still be trusted then, such as package-signing keys and CA roots. The attacker cannot act before the CRQC exists, so signatures can move later than key exchange. See [module 67](67-the-quantum-threat-and-pqc.md).

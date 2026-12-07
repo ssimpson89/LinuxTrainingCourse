@@ -983,7 +983,7 @@ The directory name must include the port: `registry.lab` alone would not match.
     - **Status** Tested partly
     - **Time** about 20 minutes
     - **Hardware** any Rocky 10.1 or later VM
-    - **Tested on** Rocky 10.3 official container, 2026-12-06: the `hello-peek.py` and `curl` steps were captured against a Python TLS server; the `openssl` steps were not (no `openssl` command in the image)
+    - **Tested on** Rocky 10.3 official container, 2026-12-06: the `hello-peek.py` and `curl` steps were captured against a Python TLS server. The `s_server` and `s_client` steps were run on a Rocky 10.3 VM on 2026-12-07, with a self-signed P-256 certificate for `localhost` instead of the lab CA
     - **Promise** [[promise:agreement]] [[promise:authenticity]]
 
     **Goal:** Run a TLS server on localhost and read its handshake three ways.
@@ -1009,7 +1009,7 @@ The directory name must include the port: `registry.lab` alone would not match.
         python3 hello-peek.py web.lab.example 4433 ca.crt  # (3)!
         ```
 
-        1. Look for `Negotiated TLS1.3 group: X25519MLKEM768`, a line containing `Cipher is TLS_AES_256_GCM_SHA384`, a `Peer signature type:` line and `Verify return code: 0 (ok)`.
+        1. Captured on a 10.3 VM: `Peer signature type: ecdsa_secp256r1_sha256`, `Negotiated TLS1.3 group: X25519MLKEM768`, `New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384` and `Verify return code: 0 (ok)`.
         2. Captured on 10.3: `* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey`. With an RSA certificate the last field says `RSASSA-PSS` (also captured).
         3. Captured on 10.3: a 1,540-byte ClientHello with `X25519MLKEM768 (1216), X25519 (32)`, and a ServerHello that chose `X25519MLKEM768` with a 1,120-byte share.
 
